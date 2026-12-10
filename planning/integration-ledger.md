@@ -290,15 +290,16 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "step3": "PASSED (PR #6 merged as 09f7921f158d9d829a9080aa7f7b79695523c7d2; merged tree = strict-tested head tree)",
     "step4": "WAITING: E03 synchronizes and repeats strict for PR #10 after PR #13 is decided",
     "dep-e02": "PASSED (PR #13 merged as e8f133ac3f3b2c6f8e078ed11aa1e432335e3f7d)",
-    "registry-e06-e07": "READY_FOR_REVIEW: lead registry batch, to merge before E03 (PR #10) and E07 (PR #14) are released for strict"
+    "registry-e06-e07": "READY_FOR_REVIEW: lead registry batch, to merge before E03 (PR #10) and E07 (PR #14) are released for strict",
+    "pr11": "MERGED OUTSIDE QUEUE as a0b3621 (see INCIDENT-PR11-MERGE); develop inventory red until PR #15 merges"
   },
   "pr6Review": "Lead review of PR #6 head 1d105373bccfbae69ddab431fcd3503084abf7e3 (strict PASSED on base b3fd69b, log SHA-256 ded0a77f7c7e8d22e0f843cd08c96de8e7f768fe7523d584d390833632ecfe85, operator-local): no correctness or security defect. Not accepted: the head lacks the current develop and the synced tree will differ, so D11 identical-tree reuse does not apply; one strict run on the synced head is required before merge. Low/nit carried to E01-T02: vacuous handler_rejects_bad_mint_redeemer case, testkit guard should also cover validators/account.ak. Spec note for E06/E02: the account script address must never be shown as a plain deposit address. G1 and live WarpPact transactions are NOT claimed.",
   "pr10Status": "Draft. Strict at 42e6763 FAILED at literal inventory (log SHA-256 4fce3c780c76a8662378bc36f7230d64e3f9eea25b53e821b4ab09bb9a871995); devnet phase NOT_RUN. Requires step 2, sync and a fresh strict run at step 4.",
   "queuedAfterPr6": [
-    "Lead E06/E07 registry PR",
+    "PR #15 lead E06/E07 registry (restores green develop)",
     "E03 PR #10: sync, strict",
     "E07 PR #14 (CI0): corrections C1-C6, sync, strict",
-    "E06 PR #11: latest-base revalidation"
+    "E06-T01 acceptance review of merged a0b3621"
   ],
   "revisedOrder": "Lead-approved after step 3: PR #13 (DEP-E02) strict and merge before E03 PR #10; PR #11 remains queued for separate latest-base revalidation."
 }
@@ -385,10 +386,10 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "owner": "lead",
   "host": "H1",
   "branch": "foundation/f0",
-  "baseSha": "e8f133ac3f3b2c6f8e078ed11aa1e432335e3f7d",
+  "baseSha": "a0b3621d8cf2b26fd9a2923c2a3428bfac3407e7",
   "changeSha": "532325287cc9fd012db8031b065d9fd394f49cd6",
   "headSha": "recorded at merge; no commit embeds its own SHA",
-  "prNumber": null,
+  "prNumber": 15,
   "state": "READY_FOR_REVIEW",
   "mergedSha": null,
   "change": "23 literal entries. E06 (PR #11 head be7ad96): off-chain/web/index.html, off-chain/web/src/{activity,app,main,owner,policy,routes,ui}.ts, off-chain/web/src/styles.css, off-chain/web/tests/fixture-entry.ts, verification/E06/E06-T01.test.mjs. E07 (PR #14 head 022de8c): .github/scripts/{ci-ownership,classify-ci,run-verifications}.mjs, .github/workflows/verify.yml, release/frontend.mjs, verification/E07/E07-T01.test.mjs; explicitly requested future paths verification/E07/{E07-T02,E07-D,E07-Q,E07-T03,E07-R}.test.mjs and release/preprod/manifest-v1.json. Nothing removed or reassigned; partition agrees for all 229 entries.",
@@ -397,7 +398,7 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "E06 (PR #11)",
     "E07 (PR #14)"
   ],
-  "nextAction": "Lead merge authorization; then release E03 and E07 for sync and strict."
+  "nextAction": "Lead merge authorization (restores green develop after the out-of-queue PR #11 merge); then release E03 and E07 for sync and strict."
 }
 ```
 
@@ -412,6 +413,19 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "review": "Changes requested 2026-12-10T19:29:40Z. Blocking: C1 trusted-base execution of CI scripts and inventory; C2 remove WP_SKIP_INVENTORY bypass; C3 authenticated writer identity (head repo + branch against a lead-owned trusted allowlist); C4 single aggregate required check robust to skipped/cancelled jobs; C5 actions pinned to full commit SHAs; C6 checksum-verified tool downloads. Medium C7 classifier missing E04-T01 (G3) and title reliance. Low C8 off-chain install freshness, C9 strict log capture/hash. Fork handling (pull_request, contents: read, no secrets) accepted.",
   "openDecision": "C3 needs a lead-owned trusted writer allowlist (proposed tools/ownership/writers.json); awaiting technical lead approval of the file and the writer mapping.",
   "acceptance": "Corrections with regressions on feat/e07-verification-release; sync after lead registry PR; no inventory bypass; consecutive strict on the final head (approved isolated WSL2 Linux x64 with recorded pinned toolchain); live Actions run of corrected verify.yml; lead merge."
+}
+```
+
+```json
+{
+  "id": "INCIDENT-PR11-MERGE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "BLOCKED",
+  "observed": "PR #11 (E06-T01, head be7ad96b6234285d1fdc1e4229cb884847290414) merged into develop as a0b3621d8cf2b26fd9a2923c2a3428bfac3407e7 at 2026-12-10T19:32:12Z by account integral-830, 20 s after the PR #13 merge, outside the lead-session SETUP section 4 queue and ahead of the approved order (registry batch first; PR #11 queued for separate latest-base revalidation). The PR had no review and no recorded latest-base evidence; its 11 new paths were unregistered.",
+  "impact": "develop a0b3621 fails node tools/ownership/check.mjs --inventory (first missing path off-chain/web/index.html), so just test-foundation, just test and strict fail on develop. No strict trigger path in the PR's diff. Dependent merges are held until develop is green.",
+  "remediation": "PR #15 (REGISTRY-E06-E07) registers the 11 E06 paths. foundation/f0 merged develop a0b3621; integrated checks recorded on PR #15. E06-T01 is NOT accepted: lead review and acceptance evidence on the merged result remain outstanding; E06-T02 stays held.",
+  "nextAction": "Technical lead confirms whether the merge was intentional; lead merge authorization for PR #15 to restore green develop; then an E06-T01 acceptance review against the merged result."
 }
 ```
 
