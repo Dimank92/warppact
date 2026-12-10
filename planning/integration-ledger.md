@@ -559,6 +559,25 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "LEDGER-BATCH-PR18",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "branch": "foundation/f0",
+  "baseSha": "68e03e417ebff5275818eb1bdbf5efc38c1d90b7",
+  "headSha": "bf88bcf5a866be24b9dd0dfb548be7f811bd5fdf",
+  "headTree": "f66259e4e4adf5eda77aa6956d21f0d688a54259",
+  "prNumber": 18,
+  "state": "PASSED",
+  "mergedSha": "b81284b22f208b0d32a7312824db1480759a46d0",
+  "mergedTree": "f66259e4e4adf5eda77aa6956d21f0d688a54259",
+  "mergedAtUTC": "2026-12-10T19:56:20Z",
+  "mergeEvidence": "Merged by integral-830 on technical lead authorization through the SETUP section 4 queue; parents 68e03e4 and the head; merged tree equals the head tree. Docs tier; no strict trigger path.",
+  "standingInstructions": "CI0 pending until E07's corrected implementation passes acceptance. E01 may prepare the carried 28-byte credential-length correction with regressions, but must not publish G1 before CI0 passes. OQ-E01-1 stays open pending the reviewed E03 compatibility decision. E02 and E03 worktrees preserved until their usage limits reset. H1 devnet available for the next authorized acceptance window."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
