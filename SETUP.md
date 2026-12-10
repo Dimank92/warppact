@@ -212,7 +212,7 @@ From the assigned worktree, `just -f devnet/Justfile dev` starts the generated p
 
 ## 4. Commit, merge and hand off each increment
 
-The [graph](planning/07-DEPENDENCIES-AND-OWNERSHIP.md) and each executor file give the 26 predecessor sets, windows, checked outputs, task commands and consumers. Use one active PR per long-lived branch and `PR-<task>` as the review unit. Every independently completed feature, fix, test, meaningful refactor, configuration/documentation change or milestone increment triggers an immediate scoped commit and push, including foundation and release. A milestone with no new change needs a ledger update only. After scoping the staged files, check and push:
+The [graph](planning/07-DEPENDENCIES-AND-OWNERSHIP.md) and each executor file give the 26 predecessor sets, windows, checked outputs, task commands and consumers. Use one active PR per long-lived branch and `PR-<task>` as the review unit. Every independently completed feature, fix, test, meaningful refactor, configuration/documentation change or milestone increment triggers an immediate scoped commit and push, including foundation and release. A milestone with no new change needs a ledger update only. Test frequency follows the D11 tiers in [10](planning/10-TEST-AND-ACCEPTANCE.md#test-tiers-and-evidence-reuse-d11): set WP_TIER to docs or commit. After scoping the staged files, check and push:
 
 ```bash
 set -euo pipefail
@@ -225,8 +225,13 @@ git diff --cached --check
 gitleaks git --pre-commit --staged --redact .
 git diff --cached
 node tools/ownership/check.mjs --staged --owner "$WP_EXECUTOR"
-node --test shared/v1/tests/contract.test.mjs
-node --test "verification/$WP_EXECUTOR/${WP_TASK:?}.test.mjs"
+case "${WP_TIER:?}" in
+  commit)
+    node --test shared/v1/tests/contract.test.mjs
+    node --test "verification/$WP_EXECUTOR/${WP_TASK:?}.test.mjs" ;;
+  docs) echo "docs-only: no build or tests run" ;;
+  *) exit 2 ;;
+esac
 git commit -m "${WP_MESSAGE:?}"
 git push -u origin "HEAD:refs/heads/$WP_BRANCH"
 test "$(git rev-parse HEAD)" = "$(git ls-remote origin "refs/heads/$WP_BRANCH" | cut -f1)"
@@ -234,7 +239,7 @@ test "$(git rev-parse HEAD)" = "$(git ls-remote origin "refs/heads/$WP_BRANCH" |
 
 If an upstream dependency prevents complete checks, a meaningful WIP checkpoint may record the exact unrun/failing checks. It cannot pass a gate. Preserve local commits after a failed push, mark them unpushed and retry on recovery. No empty/filler commits, quota, backdating, published rebases, force pushes or history rewriting. Record task + requirement IDs, branch, local/pushed commit, test evidence and next action in the writer's progress. A pushed change alone releases no consumer.
 
-Before ready review, after upstream handoff and after any interface revision, sync from a clean worktree:
+Before ready review, after upstream handoff and after any interface revision, sync from a clean worktree. Define WP_STRICT_PATHS exactly as in [10](planning/10-TEST-AND-ACCEPTANCE.md#test-tiers-and-evidence-reuse-d11). Also run the tests of anything the incoming changes affect. A gate PR or checkpoint listed there still needs its strict run before ready review:
 
 ```bash
 set -euo pipefail
@@ -242,11 +247,16 @@ test -z "$(git status --porcelain)"
 test "$(git branch --show-current)" = "$WP_BRANCH"
 git fetch origin
 git merge --ff-only "origin/$WP_BRANCH"
+before=$(git rev-parse HEAD)
 git merge --no-edit origin/develop
 node tools/ownership/check.mjs --base origin/develop --head HEAD --owner "$WP_EXECUTOR"
 node --test "verification/$WP_EXECUTOR/$WP_TASK.test.mjs"
 just build
-CARDANO_INIT_REQUIRE_DEVNET=1 just test
+if [ -n "$(git diff --name-only "$before" HEAD -- "${WP_STRICT_PATHS[@]:?}")" ]; then
+  CARDANO_INIT_REQUIRE_DEVNET=1 just test
+else
+  echo "strict devnet NOT_RUN: incoming changes touch no strict trigger path (D11)"
+fi
 git push origin "HEAD:refs/heads/$WP_BRANCH"
 ```
 
@@ -254,7 +264,7 @@ On conflict, stop and inspect `git diff --name-only --diff-filter=U`. Refer shar
 
 Open the PR with `gh pr create --base develop --head "$WP_BRANCH" --title "$WP_TASK $WP_MESSAGE" --body-file "$WP_PR_BODY"`. If already open, update the same scope. Include owner/task/requirement, WP-PLAN-R2/F0/latest upstream SHA, exact paths and shared approvals, fixture or live gate and predecessor evidence, actual commands/environment/results, dependencies/consumers, draft/ready/blocked status and limitations. Keep unrelated changes out of a ready PR. Require independent evidence review for financial and security changes. Only the lead merges. Require PRs, resolved conversations, unique named checks after CI0, strict latest-base validation, preserved merge commits and protection against deletion/force push on main/develop. Disable automatic deletion of active branches. Avoid solo self-approval deadlock. Feature agents receive no admin merge credentials.
 
-Lead queue, one PR at a time. Set WP_PR to the actual number and WP_CI0 to pending or passed from the verified ledger. Verify the candidate against the exact current base. Use the approved local strict gate until the required CI checks actually exist.
+Lead queue, one PR at a time. Set WP_PR to the actual number and WP_CI0 to pending or passed from the verified ledger. Verify the candidate against the exact current base. Until the required CI checks actually exist, WP_LOCAL_VERIFIED_HEAD is the head that passed the local checks its D11 tier requires, strict included where [10](planning/10-TEST-AND-ACCEPTANCE.md#test-tiers-and-evidence-reuse-d11) requires it.
 
 ```bash
 set -euo pipefail
@@ -273,9 +283,10 @@ git fetch origin
 merged_oid=$(gh pr view "$WP_PR" --json mergeCommit --jq .mergeCommit.oid)
 git merge-base --is-ancestor "$head_oid" "$merged_oid"
 git merge-base --is-ancestor "$merged_oid" origin/develop
+git rev-parse "$head_oid^{tree}" "$merged_oid^{tree}"
 ```
 
-Retest the actual integrated result, then lead records PR, merged SHA, version/digest, tests, UTC/IST, consumers, deadline and next action. Gates transition to PASSED only on that evidence. On failed integration hold dependent merges; fix or revert by reviewed PR after verifying the correct merge parent. Restore green and retest; Git reverts do not reverse ledger transactions. On host/model loss stop the old writer and signer, preserve safe work, keep outstanding signed attempts fenced until reconciled, then assign one replacement from the saved progress. Follow [09](planning/09-INTEGRATION-AND-GIT.md) for status vocabulary and handoff records.
+If the two trees are equal and the other D11 reuse conditions hold, record the reused evidence with both SHAs and trees. Otherwise retest the actual integrated result at its required tier. Then lead records PR, merged SHA, version/digest, tests, UTC/IST, consumers, deadline and next action. Gates transition to PASSED only on that evidence. On failed integration hold dependent merges; fix or revert by reviewed PR after verifying the correct merge parent. Restore green and retest; Git reverts do not reverse ledger transactions. On host/model loss stop the old writer and signer, preserve safe work, keep outstanding signed attempts fenced until reconciled, then assign one replacement from the saved progress. Follow [09](planning/09-INTEGRATION-AND-GIT.md) for status vocabulary and handoff records.
 
 ## 5. Release from the verified SHA
 

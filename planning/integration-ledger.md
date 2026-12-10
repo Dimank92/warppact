@@ -160,7 +160,16 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
       "modify shared interfaces or dependency locks without the prescribed lead approval"
     ],
     "retainedByLead": "exclusive merge and release authority"
-  }
+  },
+  "authorizationPr": {
+    "prNumber": 4,
+    "headSha": "349d4aa43dd564ac78b3b69fa393994e55b565c8",
+    "mergedSha": "59b2d084bc5cdcafcefc5ad111c4dd10205093c6",
+    "mergedAtUTC": "2026-12-10T17:39:27Z",
+    "mergedBy": "integral-830 on technical lead authorization",
+    "evidence": "Merged with the SETUP section 4 lead queue (WP_CI0=pending, local verified head equal to PR head, base = adeaefbe7fead0d78e68523df0819029e7308557). Merge parents adeaefbe7fead0d78e68523df0819029e7308557 and headSha; merged tree 44fce7f6724c1839df687356b0e484c50ae45cb3 equals the head tree. Strict gate passed on headSha (log SHA-256 3b2285c59f0184de5f39b7c1ffc8ce894f1cc28497dc7009aa459947a137f1c9) and again on mergedSha from a fresh clone, finished 2026-12-10T17:46:55Z (log SHA-256 b9d8d49e80df73016d8ba6e8961558d05665c7c0833bd7cdd09da3f2e02ad2da)."
+  },
+  "testPolicy": "From D11 (planning/14-DECISION-REGISTER.md), test frequency follows the tiers in planning/10-TEST-AND-ACCEPTANCE.md."
 }
 ```
 
