@@ -67,3 +67,38 @@ test('slot validity uses the injected era and an upper time strictly below expir
   assert.throws(()=>e.validityWindow(era,f.account.point,f.fixtureClock,f.fixtureClock+1000n),{code:'STALE_STATE'});
   assert.throws(()=>e.validityWindow({...era,slotLengthMs:'0'},f.account.point,f.fixtureClock,null),{code:'INVALID_INPUT'});
 });
+
+test('offline_gateway_recovery: owner handler authenticates independently and builds canonical Close',async()=>{
+  const origin='http://127.0.0.1:8522',code='ab'.repeat(32);
+  const handler=e.createOwnerHandler({origin,operatorCode:code,owner:f.createOwnerFixture('fixture'),descriptors:[descriptor],clock:()=>f.fixtureClock});
+  const request=(path,method='GET',body,cookie)=>new Request(origin+path,{method,headers:{host:'127.0.0.1:8522',origin,
+    ...(body?{'content-type':'application/json'}:{}),...(cookie?{cookie}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  assert.equal((await handler(request('/owner/v1/accounts'))).status,401);
+  assert.equal((await handler(request('/owner/v1/session','POST',{code:'wrong'}))).status,401);
+  const session=await handler(request('/owner/v1/session','POST',{code}));
+  assert.equal(session.status,200);
+  assert.match(session.headers.get('set-cookie'),/HttpOnly; SameSite=Strict/);
+  const cookie=session.headers.get('set-cookie').split(';')[0];
+  const accounts=await handler(request('/owner/v1/accounts','GET',null,cookie));
+  assert.deepEqual(await accounts.json(),[descriptor]);
+  const input={descriptor,ownerAction:{kind:'Close'},walletUtxos:['80'],changeAddress:v.enterpriseAddress(f.ownerKeyHash),collateralUtxos:['80']};
+  const result=await handler(request('/owner/v1/build','POST',input,cookie));
+  assert.equal(result.status,200);assert.equal((await result.json()).summary.action,'Close');
+  const foreign=request('/owner/v1/build','POST',input,cookie);foreign.headers.set('origin','https://foreign.invalid');
+  assert.equal((await handler(foreign)).status,403);
+  const unknown={...descriptor,ownerKeyHash:'99'.repeat(28)};
+  assert.equal((await handler(request('/owner/v1/build','POST',{...input,descriptor:unknown},cookie))).status,403);
+});
+
+test('owner boundary rejects expired sessions and redacts unavailable providers',async()=>{
+  const origin='http://127.0.0.1:8522',code='ab'.repeat(32);let now=f.fixtureClock;
+  const owner={...f.createOwnerFixture('fixture'),async read(){throw new Error('secret-provider-sentinel');}};
+  const handler=e.createOwnerHandler({origin,operatorCode:code,owner,descriptors:[descriptor],clock:()=>now});
+  const pair=()=>new Request(origin+'/owner/v1/session',{method:'POST',headers:{host:'127.0.0.1:8522',origin,'content-type':'application/json'},body:JSON.stringify({code})});
+  const session=await handler(pair());const cookie=session.headers.get('set-cookie').split(';')[0];
+  const read=()=>new Request(origin+'/owner/v1/accounts/'+encodeURIComponent(f.accountId),{headers:{host:'127.0.0.1:8522',cookie}});
+  const unavailable=await handler(read());assert.equal(unavailable.status,503);
+  const text=await unavailable.text();assert.match(text,/PROVIDER_UNAVAILABLE/);assert.doesNotMatch(text,/sentinel/);
+  now+=600000n;assert.equal((await handler(read())).status,401);
+  const foreign=pair();foreign.headers.set('host','foreign.invalid');assert.equal((await handler(foreign)).status,403);
+});
