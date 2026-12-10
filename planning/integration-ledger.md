@@ -293,16 +293,16 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "registry-e06-e07": "PASSED (PR #15 merged as 83a9f5d051ffb36ec1f4396452da42eb0fd3f143)",
     "pr11": "PASSED: intentional merge confirmed; E06-T01 operator-accepted",
     "writers-allowlist": "PASSED (PR #17 merged as 0a2f54367fea08a6934b984f4b11c7e969448e3a)",
-    "e01-t02": "H1 exclusive devnet window granted to E01 for PR #16 after the PR #17 merge (2026-12-10T19:42Z; no devnet process, ports 10000/8080/3001 free). develop frozen at 0a2f543 during E01's final strict verification."
+    "e01-t02": "PASSED (PR #16 merged as 68e03e417ebff5275818eb1bdbf5efc38c1d90b7); develop freeze lifted; H1 devnet window released"
   },
   "pr6Review": "Lead review of PR #6 head 1d105373bccfbae69ddab431fcd3503084abf7e3 (strict PASSED on base b3fd69b, log SHA-256 ded0a77f7c7e8d22e0f843cd08c96de8e7f768fe7523d584d390833632ecfe85, operator-local): no correctness or security defect. Not accepted: the head lacks the current develop and the synced tree will differ, so D11 identical-tree reuse does not apply; one strict run on the synced head is required before merge. Low/nit carried to E01-T02: vacuous handler_rejects_bad_mint_redeemer case, testkit guard should also cover validators/account.ak. Spec note for E06/E02: the account script address must never be shown as a plain deposit address. G1 and live WarpPact transactions are NOT claimed.",
   "pr10Status": "Draft. Strict at 42e6763 FAILED at literal inventory (log SHA-256 4fce3c780c76a8662378bc36f7230d64e3f9eea25b53e821b4ab09bb9a871995); devnet phase NOT_RUN. Requires step 2, sync and a fresh strict run at step 4.",
   "queuedAfterPr6": [
-    "E01 PR #16 (E01-T02, strict checkpoint): strict on develop 0a2f543 in the granted H1 window; develop frozen meanwhile",
+    "Lead ledger batch PR (this record)",
     "E07 PR #14 (CI0): corrected candidate, sync, strict, live Actions; CI0 pending",
+    "E01-T03: waits for CI0",
     "E03 PR #10: paused (usage limit)",
-    "E02-T02: paused (usage limit)",
-    "Lead ledger increment PR (this record) after the freeze"
+    "E02-T02: paused (usage limit)"
   ],
   "revisedOrder": "Lead-approved after step 3: PR #13 (DEP-E02) strict and merge before E03 PR #10; PR #11 remains queued for separate latest-base revalidation."
 }
@@ -502,6 +502,60 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "state": "BLOCKED",
   "detail": "E02 (H1, feat/e02-wallet-engine, E02-T02) and E03 (H2, feat/e03-x402-commerce, PR #10 step 4) have temporarily reached their Codex usage limits. Their worktrees, branches and progress files are preserved unchanged; no other writer is assigned and the lead does not take over their implementations.",
   "nextAction": "Resume each from its committed progress when capacity returns, per the AGENTS resume protocol."
+}
+```
+
+```json
+{
+  "id": "E01-T02",
+  "revision": "WP-PLAN-R2",
+  "owner": "E01",
+  "host": "H1",
+  "branch": "feat/e01-smart-accounts",
+  "requirements": [
+    "P0-03",
+    "P0-04",
+    "WP-01",
+    "WP-02",
+    "WP-03",
+    "WP-04",
+    "WP-05",
+    "WP-06",
+    "WP-07",
+    "WP-09",
+    "WP-10"
+  ],
+  "baseSha": "0a2f54367fea08a6934b984f4b11c7e969448e3a",
+  "headSha": "504627d4cdf8f794493cafc4f2bba5710612ee1f",
+  "headTree": "553f0d22bd517f6b2ad8780a7b1bef4c552c5e1e",
+  "prNumber": 16,
+  "state": "PASSED",
+  "mergedSha": "68e03e417ebff5275818eb1bdbf5efc38c1d90b7",
+  "mergedTree": "553f0d22bd517f6b2ad8780a7b1bef4c552c5e1e",
+  "mergedAtUTC": "2026-12-10T19:53:17Z",
+  "tests": "D11 Strict checkpoint on the exact head (frozen develop 0a2f543 ancestor), H1, Node 22.22.0/npm 10.9.4, Aiken 1.1.24+bacbeb3, just 1.46.0, Yaci 0.12.0, exclusive window granted 19:42Z: just build then CARDANO_INIT_REQUIRE_DEVNET=1 just test 19:44:22Z to 19:51:31Z PASSED exit 0 (Aiken 581 checks 0 errors: 185 tests incl. 4 property x100; foundation 15/15; inventory 177; imports 26; artifacts 30 manifest 77011d6b…; unit 9+1 deferred; smoke height 35, 7 validators; integration 10/10). Log SHA-256 84af6b67be33f6e0dbeeeb73b6e41499f4ec34172414550a5c62bf3cbd16ea6b (71,936 bytes), re-verified by the lead on the operator-local file. Sync checks (no inventory bypass): npm ci, ownership 8 E01 paths (re-run by lead), inventory 177, V1 11/11, E01-T01 11/11, E01-T02 21/21, E02-T01 11/11, build. Teardown re-verified by the lead.",
+  "evidenceReuse": "Merged tree equals the strict-tested head tree; D11 identical-tree rule; no post-merge rerun.",
+  "scriptIdentity": "Unapplied account hash 18994ff2810bd98a927c51e968a08784d6a6eb410e4c52d25a0e3585; applied (owner 11…, seed 44…#0) 3ff0397408d9f95c4ae5daf349a1586ac03277cc90ba7c8b9fe26ca6 (test parameters only, not a deployment).",
+  "review": "Lead independent review against 04 and WP-01..07/09/10: single authentic input and marker successor with seq+1 and verbatim copy; owner-signed Fund/Set/Revoke/Withdraw, delegate-signed Pay; Pay bounds (0<a<=cap, spent+a<=ceiling, a<=P, finite validity strictly before expiry, one exact merchant output, at most one ADA-only delegate change, delegate-only ADA fee inputs, no mint/certificates/withdrawals/votes/proposals/donation); ceiling can only decrease and survives revoke/regrant; Withdraw exact owner payout with policy preserved. Carried T01 findings fixed. No blocking or medium findings.",
+  "findings": "Low: on-chain delegate and merchant key-hash lengths (28 bytes) not checked (owner-only, off-chain schema enforces) - fix in E01-T03 before G1 vectors. Info: lifetime ceiling only decreases; E06 policy UX to explain.",
+  "limitations": "No WarpPact account transaction submitted on any chain; devnet run covered the scaffold live flow. G1 NOT claimed; E01-T03 requires verified CI0. Not audited.",
+  "consumers": [
+    "E01-T03 (also requires CI0)"
+  ],
+  "nextAction": "E01-T03 waits for CI0; E01 may prepare T03 locally without devnet."
+}
+```
+
+```json
+{
+  "id": "OQ-E01-1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "DEFERRED",
+  "question": "Whether the Pay merchant output may carry a datum (04 is silent).",
+  "decision": "Lead decision 2026-12-10, as recorded by E01 in planning/progress/E01.md and confirmed in this ledger: keep the merged validator behaviour (merchant output constrained by exact address, exactly a lovelace, single occurrence, no reference script; datum unconstrained) until a reviewed E03 x402 compatibility decision. If that decision requires NoDatum or a specific datum, it is a lead-approved protocol change to 04, the validator, its tests and the G1 vectors.",
+  "deadline": "Before E01-T03 freezes the G1 vectors.",
+  "owner_next": "E03 compatibility decision (paused) -> lead"
 }
 ```
 
