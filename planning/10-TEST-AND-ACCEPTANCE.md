@@ -48,10 +48,52 @@ just build
 CARDANO_INIT_REQUIRE_DEVNET=1 just test
 ```
 
+Run these at the frequency set in [Test tiers and evidence reuse](#test-tiers-and-evidence-reuse-d11).
+
 All default task wrappers, pre-commit commands, CI and strict just test are deterministic/local and never start a public payment. The Preprod portion of a gate is a distinct operator invocation: set WP_NETWORK=preprod and WP_SMOKE_MODE=authorized in a private operator shell, then invoke the relevant task wrapper with explicit human approval, account and fresh intent. Default wrappers can verify sanitized saved public evidence and must distinguish that from a newly run public smoke. A release with no actual matching Preprod evidence stays blocked. No replay of financial side effects on clone, rebuild, PR update or routine test.
 
 At G1 also run `just build-on-chain` and `just test-on-chain` including team-authored Aiken valid/rejected traces. CI0 wires generated root recipes to execute merged team tests without deleting scaffold checks. At E07-T03 and G8 require the complete test inventory, not whatever tests happen to exist. Real E2E exercises account creation, grant, Pay, stale duplicate, revoke, owner withdrawal/close and asset/cost reconciliation against a running devnet; evidence includes advancing local tip and actual transaction/ref IDs. Separate devnet rejection cases from P0-07 public commerce. At G4/G5/G6/G7 run corresponding task wrappers on explicitly authorized network with isolated accounts, allow interactive CIP-30 approval for owner portions; record whether manual or automated. E07 runs the E07-T03 system suite and E07-R fresh-checkout replay. Preserve public smoke evidence through the final SHA without re-paying an existing purchase.
 
 Independent cases also cover fake/unmarked outputs, duplicate marker or continuation, invalid mint/burn, account mixing, large integer boundaries, min-output changes, empty or unbounded validity intervals, collateral return, replacement mandates, signer/body mismatch, timeout before and after broadcast, concurrent duplicate, delayed indexing, conflicting inputs, DB restart, delivered-then-reorg and eventual resolution. Use an isolated forkable fixture provider for deterministic rollback; record its environment alongside actual ledger confirmations. E07 compares claimed settlement to canonical valid transaction and resource body.
+
+## Test tiers and evidence reuse (D11)
+
+Lead decision D11 sets how often each check runs. It removes repeated strict devnet runs where nothing they exercise has changed. It does not remove any named case above, any P0 requirement or invariant, any real-transaction case or any Preprod evidence requirement.
+
+|Tier|When|Required checks|
+|---|---|---|
+|Docs|Every changed path is under `planning/` or ends in `.md`|Scoped diff review, `git diff --cached --check`, staged gitleaks scan and ownership check. Record "docs-only: no build or tests run".|
+|Commit|Any other meaningful commit|The Docs checks, plus V1 conformance, the task's own `verification/E##/<task>.test.mjs` and the tests of each package the commit changes.|
+|Sync|After merging `origin/develop` into a feature branch|Ownership base/head check, task test and `just build`. Re-run the tests of anything the incoming changes affect: implementation the task uses, `shared/v1/`, dependency manifests or locks, blueprint or deployment artifacts. Run strict devnet only if the incoming changes touch a strict trigger path.|
+|Strict|Listed below|`just build`, then `CARDANO_INIT_REQUIRE_DEVNET=1 just test`, consecutively and stopping on failure, on the latest integration base.|
+
+Strict devnet is mandatory for:
+
+- the PR of every gate-producing task in [07](07-DEPENDENCIES-AND-OWNERSHIP.md) (CI0 and G1–G8), and the G9 fresh-clone replay;
+- any PR whose diff against the latest `develop` touches a strict trigger path, before it merges;
+- the financial and on-chain acceptance checkpoints E01-T02, E01-T03, E02-T02, E02-P, E02-T03, E03-P, E03-T03, E04-T02 and E04-T03;
+- CI0's required validation, configured as below;
+- E07-T03, E07-R and the release acceptance in [SETUP §5](../SETUP.md#5-release-from-the-verified-sha).
+
+Strict trigger paths are defined once, here. A non-empty result from the check means strict is required:
+
+```sh
+WP_STRICT_PATHS=(on-chain blueprint devnet shared/v1 off-chain/src off-chain/scripts off-chain/engine off-chain/commerce off-chain/gateway verification/system .github package-lock.json .nvmrc .npmrc ':(glob)**/Justfile' ':(glob)**/package.json')
+git diff --name-only "$BASE" "$HEAD" -- "${WP_STRICT_PATHS[@]}"
+```
+
+Changes to `off-chain/sdk/` or `off-chain/web/` stay at the Commit and Sync tiers until their gate (G6, G7), unless they also touch a trigger path.
+
+**Evidence reuse.** The lead may reuse a passing Sync or Strict run for a different commit, instead of repeating it only because the SHA changed, when all of these hold:
+
+- the two commits have identical trees (`git rev-parse A^{tree}` equals `git rev-parse B^{tree}`);
+- the run used the same pinned Node, npm, Aiken, just and Yaci versions on a supported isolated host;
+- nothing outside the tree that the run depends on has changed, such as the toolchain, a deployment manifest or a provider profile.
+
+The usual case is a merge commit whose tree equals its tested PR head. Record both SHAs, both trees, the toolchain versions and the log hash or CI run in the ledger. Do not reuse evidence once any prerequisite has changed. Reuse never replaces the SETUP §5 fresh clone of the final main SHA, and saved Preprod evidence keeps the rules above.
+
+**Reporting.** Record each mandatory check as PASSED, FAILED or NOT_RUN with the reason. A check its tier did not require is NOT_RUN, never PASSED, and cannot satisfy a gate that requires it.
+
+**CI0.** E07-T01 configures CI to match this section. Run the fast checks (`npm ci`, V1 conformance, ownership, import and artifact checks, `just build` and unit tests) on every PR to `develop`. Run the strict job whenever this section requires it. Configure required checks so a PR that needs strict cannot merge without a passing strict run, and a PR that does not need it is not blocked. A strict job that did not run reports why, and the ledger records it as NOT_RUN.
 
 Browser acceptance: desktop and 375px phone width, keyboard-only focus/dialog return, labelled exact amounts, contrast and status announcements, reduced motion, loading/empty/disconnected/stale/error states, no horizontal clipping, clean console/network apart from expected deliberate failures. Test wrong network, wallet refusal, stale preview and cancellation, pending revoke, actual confirmed state and recovery with gateway stopped. Use provider-blocked tests to confirm live mode fails closed. Document real wallet/version/network used. No live key automation in browser screenshots.
