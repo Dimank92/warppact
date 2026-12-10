@@ -22,3 +22,5 @@ Next action: finish strict checkpoint 1 run in logs/f0-checkpoint-1-strict.log, 
 Independent review reproduced a clean-build failure: ignore-scripts suppresses npm prebuild, so missing generated blueprint caused TS2307. The actual build/test/typecheck/start scripts now call bundle-blueprint explicitly. This retains blocked dependency lifecycle scripts and graceful missing-blueprint behavior. Revalidation follows before checkpoint commit.
 
 Checkpoint 1 complete locally: strict exit 0; 7 Aiken checks, 10/10 actual devnet off-chain tests, live sample lifecycle. Evidence planning/evidence/F0-checkpoint-1.md. Commit/push follows this record; obtain its SHA from history on resume. Next unfinished checkpoint: V1 consumer contracts.
+
+Checkpoint 1 pushed and remote SHA verified: bcebea47b67815e831feddb4f1ff1526091c91ad. Checkpoint 2 complete locally: 10 V1 tests, independent five-consumer compilation/execution, Mesh-decoded ABI, isolated Chrome desktop/mobile view and independent review. Evidence planning/evidence/F0-checkpoint-2.md. Next unfinished checkpoint: operator controls and workspace skeletons; then clean-checkout acceptance and foundation PR.
