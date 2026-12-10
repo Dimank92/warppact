@@ -291,14 +291,18 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "step4": "RELEASED 2026-12-11 after PR #15: E03 syncs develop 83a9f5d (npm ci), runs Sync checks and strict on its final head for PR #10, then requests review. Currently paused: E03 Codex usage limit.",
     "dep-e02": "PASSED (PR #13 merged as e8f133ac3f3b2c6f8e078ed11aa1e432335e3f7d)",
     "registry-e06-e07": "PASSED (PR #15 merged as 83a9f5d051ffb36ec1f4396452da42eb0fd3f143)",
-    "pr11": "PASSED: intentional merge confirmed; E06-T01 operator-accepted"
+    "pr11": "PASSED: intentional merge confirmed; E06-T01 operator-accepted",
+    "writers-allowlist": "PASSED (PR #17 merged as 0a2f54367fea08a6934b984f4b11c7e969448e3a)",
+    "e01-t02": "H1 exclusive devnet window granted to E01 for PR #16 after the PR #17 merge (2026-12-10T19:42Z; no devnet process, ports 10000/8080/3001 free). develop frozen at 0a2f543 during E01's final strict verification."
   },
   "pr6Review": "Lead review of PR #6 head 1d105373bccfbae69ddab431fcd3503084abf7e3 (strict PASSED on base b3fd69b, log SHA-256 ded0a77f7c7e8d22e0f843cd08c96de8e7f768fe7523d584d390833632ecfe85, operator-local): no correctness or security defect. Not accepted: the head lacks the current develop and the synced tree will differ, so D11 identical-tree reuse does not apply; one strict run on the synced head is required before merge. Low/nit carried to E01-T02: vacuous handler_rejects_bad_mint_redeemer case, testkit guard should also cover validators/account.ak. Spec note for E06/E02: the account script address must never be shown as a plain deposit address. G1 and live WarpPact transactions are NOT claimed.",
   "pr10Status": "Draft. Strict at 42e6763 FAILED at literal inventory (log SHA-256 4fce3c780c76a8662378bc36f7230d64e3f9eea25b53e821b4ab09bb9a871995); devnet phase NOT_RUN. Requires step 2, sync and a fresh strict run at step 4.",
   "queuedAfterPr6": [
-    "Lead WRITERS-ALLOWLIST PR",
-    "E03 PR #10: sync, strict (paused by usage limit)",
-    "E07 PR #14 (CI0): corrected candidate, sync, strict, live Actions"
+    "E01 PR #16 (E01-T02, strict checkpoint): strict on develop 0a2f543 in the granted H1 window; develop frozen meanwhile",
+    "E07 PR #14 (CI0): corrected candidate, sync, strict, live Actions; CI0 pending",
+    "E03 PR #10: paused (usage limit)",
+    "E02-T02: paused (usage limit)",
+    "Lead ledger increment PR (this record) after the freeze"
   ],
   "revisedOrder": "Lead-approved after step 3: PR #13 (DEP-E02) strict and merge before E03 PR #10; PR #11 remains queued for separate latest-base revalidation."
 }
@@ -471,15 +475,22 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "host": "H1",
   "branch": "foundation/f0",
   "changeSha": "7fabd17a710201de7d0e2264ff0fa7d4fe9638aa",
-  "prNumber": null,
-  "state": "READY_FOR_REVIEW",
+  "prNumber": 17,
+  "state": "PASSED",
   "decision": "Technical lead approved (2026-12-11) a lead-owned tools/ownership/writers.json allowlisting the Dimank92 fork for feat/e06-web-wallet (E06) and feat/e07-verification-release (E07) only, with trusted repository identity checks.",
   "content": "Canonical Zerovant-Labs/warppact id 1491254893; fork Dimank92/warppact id 1491726115, parentId 1491254893, owner Dimank92 id 204583967; branches feat/e06-web-wallet -> E06, feat/e07-verification-release -> E07. Registered as lead (230 entries, partition agrees); usage documented in tools/ownership/README.md.",
   "tests": "D11 Commit tier on H1 at changeSha: diff check, staged gitleaks, staged ownership (3 lead paths), inventory 175, V1 11/11, test-foundation 15/15, imports 26, artifacts 30 PASSED (log SHA-256 ceade8f6f66a3aecda8376292644278a7661424fe9f980f932a30927954a0dae). Strict NOT_RUN: no strict trigger path.",
   "consumers": [
     "E07 CI0 finding C3 (trusted-base writer identity)"
   ],
-  "nextAction": "Lead merge authorization; E07 consumes it from the trusted base in the corrected CI0 candidate."
+  "nextAction": "Released to E07 for CI0 finding C3 (read from the trusted base).",
+  "baseSha": "83a9f5d051ffb36ec1f4396452da42eb0fd3f143",
+  "headSha": "d019de231076184e96f9bf6492b2094492d2a7b5",
+  "headTree": "67dcebe1cdce66b92dcda5e521b927ab21e1e7ac",
+  "mergedSha": "0a2f54367fea08a6934b984f4b11c7e969448e3a",
+  "mergedTree": "67dcebe1cdce66b92dcda5e521b927ab21e1e7ac",
+  "mergedAtUTC": "2026-12-10T19:42:17Z",
+  "mergeEvidence": "Merged by integral-830 on technical lead authorization through the SETUP section 4 queue; parents 83a9f5d and the head; merged tree equals the head tree; Commit-tier evidence reused under the identical-tree rule."
 }
 ```
 
