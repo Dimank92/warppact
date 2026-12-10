@@ -23,9 +23,15 @@ concurrency:
 env:
   WP_NODE_VERSION: '22.22.0'
   WP_JUST_VERSION: '1.46.0'
+  WP_JUST_SHA256: '79966e6e353f535ee7d1c6221641bcc8e3381c55b0d0a6dc6e54b34f9db36eaa'
   WP_AIKEN_VERSION: 'v1.1.24'
+  WP_AIKEN_SHA256: 'c378acccdaf9533f3375ea623c948d3dcb21f7e8c5ecbb741162c53653470b13'
   WP_GITLEAKS_VERSION: '8.24.3'
+  WP_GITLEAKS_SHA256: '9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c'
   WP_YACI_VERSION: '0.12.0'
+  WP_YACI_CORE_SRI: 'sha512-F7CDzghq8F+oBz42U/8N8P6UnnL0fdJDdisS31Mf8q1OWADy3nRsi3185+/Z5OXZtbzF1XyS28Klt0Gcqp/ArQ=='
+  WP_YACI_LINUX_SRI: 'sha512-tFL/zy0wNoY8VKuRgzZWblOE2utdYwBt2awDp09A2/H/4/H+0L07hRhFaWydM1abN0XyQ6xViT1Kus8gkXdbcA=='
+  WP_YACI_MAC_SRI: 'sha512-QF7CoY45rcfEFwPMaX0NyIp5k1omVAI8eOfN4l91odKc+4OpP2fodCGqOxfVeVWM281Zl5GwrxsRtagQFm3mzg=='
 
 jobs:
   classify:
@@ -39,25 +45,50 @@ jobs:
       owner: ${{ steps.d11.outputs.owner }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.WP_NODE_VERSION }}
+
+      - name: Extract trusted base CI scripts
+        id: trusted
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          TRUSTED="$RUNNER_TEMP/wp-trusted-classify"
+          rm -rf "$TRUSTED"
+          mkdir -p "$TRUSTED/.github" "$TRUSTED/tools"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            git archive "origin/$BASE_BRANCH" tools/ownership | tar -x -C "$TRUSTED"
+            if git cat-file -e "origin/$BASE_BRANCH:.github/scripts/classify-ci.mjs" 2>/dev/null; then
+              git archive "origin/$BASE_BRANCH" .github/scripts | tar -x -C "$TRUSTED"
+            else
+              cp -a .github/scripts "$TRUSTED/.github/"
+              echo "BOOTSTRAP_UNTRUSTED: origin/$BASE_BRANCH lacks .github/scripts/classify-ci.mjs" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            cp -a tools/ownership "$TRUSTED/tools/"
+            cp -a .github/scripts "$TRUSTED/.github/"
+          fi
+          echo "root=$TRUSTED" >> "$GITHUB_OUTPUT"
 
       - name: Classify D11 verification tier
         id: d11
         env:
+          TRUSTED_ROOT: ${{ steps.trusted.outputs.root }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           FORCE_STRICT: ${{ inputs.force_strict || 'false' }}
           GITHUB_BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          node .github/scripts/classify-ci.mjs
+          node "$TRUSTED_ROOT/.github/scripts/classify-ci.mjs"
 
   fast:
     name: fast
@@ -65,63 +96,114 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
       - name: Bind local branch name for PR ownership check
         if: github.event_name == 'pull_request'
+        env:
+          HEAD_BRANCH: ${{ github.head_ref }}
         run: |
           set -euo pipefail
-          git checkout -B "$GITHUB_HEAD_REF" HEAD
+          git checkout -B "$HEAD_BRANCH" HEAD
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.WP_NODE_VERSION }}
           cache: npm
 
-      - name: Install pinned just, Aiken and gitleaks
+      - name: Install and verify pinned just, Aiken and gitleaks
         run: |
           set -euo pipefail
-          mkdir -p "$HOME/.local/wp-bin"
-          curl -fsSL "https://github.com/casey/just/releases/download/${WP_JUST_VERSION}/just-${WP_JUST_VERSION}-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C "$HOME/.local/wp-bin" just
-          curl -fsSL "https://github.com/aiken-lang/aiken/releases/download/${WP_AIKEN_VERSION}/aiken-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C /tmp
-          find /tmp -maxdepth 3 -name aiken -type f -exec mv -f {} "$HOME/.local/wp-bin/aiken" \;
-          curl -fsSL "https://github.com/zricethezav/gitleaks/releases/download/v${WP_GITLEAKS_VERSION}/gitleaks_${WP_GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz -C "$HOME/.local/wp-bin" gitleaks
-          chmod +x "$HOME/.local/wp-bin/just" "$HOME/.local/wp-bin/aiken" "$HOME/.local/wp-bin/gitleaks"
-          echo "$HOME/.local/wp-bin" >> "$GITHUB_PATH"
+          DL="$RUNNER_TEMP/wp-downloads"
+          BIN="$HOME/.local/wp-bin"
+          mkdir -p "$DL" "$BIN"
 
-      - name: Verify pinned toolchain
+          curl -fsSL -o "$DL/just.tar.gz" "https://github.com/casey/just/releases/download/${WP_JUST_VERSION}/just-${WP_JUST_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          echo "${WP_JUST_SHA256}  ${DL}/just.tar.gz" | sha256sum -c -
+          tar -xzf "$DL/just.tar.gz" -C "$BIN" just
+
+          curl -fsSL -o "$DL/aiken.tar.gz" "https://github.com/aiken-lang/aiken/releases/download/${WP_AIKEN_VERSION}/aiken-x86_64-unknown-linux-musl.tar.gz"
+          echo "${WP_AIKEN_SHA256}  ${DL}/aiken.tar.gz" | sha256sum -c -
+          tar -xzf "$DL/aiken.tar.gz" --strip-components=1 -C "$BIN" aiken-x86_64-unknown-linux-musl/aiken
+
+          curl -fsSL -o "$DL/gitleaks.tar.gz" "https://github.com/zricethezav/gitleaks/releases/download/v${WP_GITLEAKS_VERSION}/gitleaks_${WP_GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${WP_GITLEAKS_SHA256}  ${DL}/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$DL/gitleaks.tar.gz" -C "$BIN" gitleaks
+
+          chmod +x "$BIN/just" "$BIN/aiken" "$BIN/gitleaks"
+          echo "$BIN" >> "$GITHUB_PATH"
+
+      - name: Verify pinned toolchain versions
         run: |
           set -euo pipefail
           test "$(node --version)" = "v${WP_NODE_VERSION}"
-          just --version
-          aiken --version
-          gitleaks version
+          test "$(just --version)" = "just ${WP_JUST_VERSION}"
+          test "$(aiken --version | cut -d+ -f1)" = "aiken ${WP_AIKEN_VERSION}"
+          test "$(gitleaks version)" = "${WP_GITLEAKS_VERSION}"
 
       - name: Install workspace dependencies
         run: npm ci
 
-      - name: Trusted base ownership and inventory checks
+      - name: Extract trusted base ownership and CI scripts
+        id: trusted
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_BRANCH: ${{ github.base_ref }}
         run: |
           set -euo pipefail
-          node .github/scripts/ci-ownership.mjs
+          TRUSTED="$RUNNER_TEMP/wp-trusted-fast"
+          rm -rf "$TRUSTED"
+          mkdir -p "$TRUSTED/.github" "$TRUSTED/tools"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            git archive "origin/$BASE_BRANCH" tools/ownership | tar -x -C "$TRUSTED"
+            if git cat-file -e "origin/$BASE_BRANCH:.github/scripts/ci-ownership.mjs" 2>/dev/null; then
+              git archive "origin/$BASE_BRANCH" .github/scripts | tar -x -C "$TRUSTED"
+            else
+              cp -a .github/scripts "$TRUSTED/.github/"
+              echo "BOOTSTRAP_UNTRUSTED: origin/$BASE_BRANCH lacks .github/scripts/ci-ownership.mjs" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            cp -a tools/ownership "$TRUSTED/tools/"
+            cp -a .github/scripts "$TRUSTED/.github/"
+          fi
+          ln -sfn "$PWD/node_modules" "$TRUSTED/node_modules"
+          echo "root=$TRUSTED" >> "$GITHUB_OUTPUT"
+
+      - name: Trusted base ownership, writer identity and inventory checks
+        env:
+          TRUSTED_ROOT: ${{ steps.trusted.outputs.root }}
+          PR_HEAD_REPO_FULL_NAME: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_HEAD_REPO_ID: ${{ github.event.pull_request.head.repo.id }}
+          PR_AUTHOR_LOGIN: ${{ github.event.pull_request.user.login }}
+          PR_AUTHOR_ID: ${{ github.event.pull_request.user.id }}
+          PR_HEAD_OWNER_LOGIN: ${{ github.event.pull_request.head.user.login }}
+          PR_HEAD_OWNER_ID: ${{ github.event.pull_request.head.user.id }}
+        run: |
+          set -euo pipefail
+          node "$TRUSTED_ROOT/.github/scripts/ci-ownership.mjs"
 
       - name: Gitleaks secret scan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_BRANCH: ${{ github.base_ref }}
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            gitleaks git --no-banner --redact --log-opts="origin/${{ github.base_ref }}..HEAD" .
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            gitleaks git --no-banner --redact --log-opts="origin/${BASE_BRANCH}..HEAD" .
           else
             gitleaks git --no-banner --redact --log-opts="-n 20" .
           fi
 
-      - name: Import boundary and V1 artifact digest checks
+      - name: Trusted import boundary and V1 artifact digest checks
+        env:
+          TRUSTED_ROOT: ${{ steps.trusted.outputs.root }}
         run: |
           set -euo pipefail
-          node tools/ownership/imports.mjs
-          node tools/ownership/artifacts.mjs --check
+          node "$TRUSTED_ROOT/tools/ownership/imports.mjs"
+          node "$TRUSTED_ROOT/tools/ownership/artifacts.mjs" --check
 
       - name: V1 conformance and foundation tests
         run: |
@@ -136,6 +218,9 @@ jobs:
 
       - name: Run off-chain unit tests
         run: just test-off-chain
+
+      - name: Install pinned Playwright Chromium for browser suites
+        run: npm exec -- playwright install --with-deps chromium
 
       - name: Run verification suites
         run: node .github/scripts/run-verifications.mjs
@@ -155,7 +240,7 @@ jobs:
 
       - name: Upload fast verification artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ci-fast-report
           path: |
@@ -167,8 +252,11 @@ jobs:
     needs: [classify, fast]
     if: ${{ always() && needs.classify.result == 'success' && needs.fast.result == 'success' }}
     runs-on: ubuntu-latest
+    outputs:
+      strict_status: ${{ steps.strict_eval.outputs.strict_status }}
     steps:
-      - name: Skip strict devnet with explicit D11 NOT_RUN reason
+      - name: Report strict devnet NOT_RUN per D11
+        id: strict_not_run
         if: ${{ needs.classify.outputs.strict_required != 'true' }}
         env:
           CI_TIER: ${{ needs.classify.outputs.tier }}
@@ -187,28 +275,59 @@ jobs:
 
       - name: Checkout repository for strict gate
         if: ${{ needs.classify.outputs.strict_required == 'true' }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
       - name: Setup Node.js for strict gate
         if: ${{ needs.classify.outputs.strict_required == 'true' }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.WP_NODE_VERSION }}
           cache: npm
 
-      - name: Install pinned just, Aiken and Yaci DevKit
+      - name: Install and verify pinned just, Aiken and Yaci DevKit
         if: ${{ needs.classify.outputs.strict_required == 'true' }}
         run: |
           set -euo pipefail
-          mkdir -p "$HOME/.local/wp-bin"
-          curl -fsSL "https://github.com/casey/just/releases/download/${WP_JUST_VERSION}/just-${WP_JUST_VERSION}-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C "$HOME/.local/wp-bin" just
-          curl -fsSL "https://github.com/aiken-lang/aiken/releases/download/${WP_AIKEN_VERSION}/aiken-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C /tmp
-          find /tmp -maxdepth 3 -name aiken -type f -exec mv -f {} "$HOME/.local/wp-bin/aiken" \;
-          chmod +x "$HOME/.local/wp-bin/just" "$HOME/.local/wp-bin/aiken"
-          echo "$HOME/.local/wp-bin" >> "$GITHUB_PATH"
-          npm install --global "@bloxbean/yaci-devkit@${WP_YACI_VERSION}"
+          DL="$RUNNER_TEMP/wp-downloads-strict"
+          BIN="$HOME/.local/wp-bin"
+          YACI_PREFIX="$HOME/.local/wp-yaci"
+          mkdir -p "$DL" "$BIN" "$YACI_PREFIX"
+
+          curl -fsSL -o "$DL/just.tar.gz" "https://github.com/casey/just/releases/download/${WP_JUST_VERSION}/just-${WP_JUST_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          echo "${WP_JUST_SHA256}  ${DL}/just.tar.gz" | sha256sum -c -
+          tar -xzf "$DL/just.tar.gz" -C "$BIN" just
+
+          curl -fsSL -o "$DL/aiken.tar.gz" "https://github.com/aiken-lang/aiken/releases/download/${WP_AIKEN_VERSION}/aiken-x86_64-unknown-linux-musl.tar.gz"
+          echo "${WP_AIKEN_SHA256}  ${DL}/aiken.tar.gz" | sha256sum -c -
+          tar -xzf "$DL/aiken.tar.gz" --strip-components=1 -C "$BIN" aiken-x86_64-unknown-linux-musl/aiken
+
+          curl -fsSL -o "$DL/yaci-devkit.tgz" "https://registry.npmjs.org/@bloxbean/yaci-devkit/-/yaci-devkit-${WP_YACI_VERSION}.tgz"
+          node .github/scripts/run-verifications.mjs --verify-sri-sha512 "$DL/yaci-devkit.tgz" "$WP_YACI_CORE_SRI"
+
+          curl -fsSL -o "$DL/yaci-devkit-linux-x64.tgz" "https://registry.npmjs.org/@bloxbean/yaci-devkit-linux-x64/-/yaci-devkit-linux-x64-${WP_YACI_VERSION}.tgz"
+          node .github/scripts/run-verifications.mjs --verify-sri-sha512 "$DL/yaci-devkit-linux-x64.tgz" "$WP_YACI_LINUX_SRI"
+
+          curl -fsSL -o "$DL/yaci-devkit-macos-arm64.tgz" "https://registry.npmjs.org/@bloxbean/yaci-devkit-macos-arm64/-/yaci-devkit-macos-arm64-${WP_YACI_VERSION}.tgz"
+          node .github/scripts/run-verifications.mjs --verify-sri-sha512 "$DL/yaci-devkit-macos-arm64.tgz" "$WP_YACI_MAC_SRI"
+
+          npm install --prefix "$YACI_PREFIX" --no-save --ignore-scripts --offline --no-audit --no-fund \
+            "$DL/yaci-devkit.tgz" "$DL/yaci-devkit-linux-x64.tgz" "$DL/yaci-devkit-macos-arm64.tgz"
+
+          chmod +x "$BIN/just" "$BIN/aiken"
+          echo "$BIN" >> "$GITHUB_PATH"
+          echo "$YACI_PREFIX/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Verify strict toolchain versions
+        if: ${{ needs.classify.outputs.strict_required == 'true' }}
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v${WP_NODE_VERSION}"
+          test "$(just --version)" = "just ${WP_JUST_VERSION}"
+          test "$(aiken --version | cut -d+ -f1)" = "aiken ${WP_AIKEN_VERSION}"
+          test -x "$HOME/.local/wp-yaci/node_modules/.bin/yaci-devkit"
+          test "$(node -e "console.log(require(process.env.HOME+'/.local/wp-yaci/node_modules/@bloxbean/yaci-devkit/package.json').version)")" = "${WP_YACI_VERSION}"
 
       - name: Install workspace dependencies for strict gate
         if: ${{ needs.classify.outputs.strict_required == 'true' }}
@@ -222,22 +341,77 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/ci-strict
-          just build
-          CARDANO_INIT_REQUIRE_DEVNET=1 just test | tee /tmp/ci-strict/strict.log
+          { just build && CARDANO_INIT_REQUIRE_DEVNET=1 just test; } 2>&1 | tee /tmp/ci-strict/strict.log
           git diff --exit-code
-          node -e "const fs=require('node:fs');fs.writeFileSync('/tmp/ci-strict/report.json',JSON.stringify({status:'PASSED',tier:process.env.CI_TIER,reason:process.env.CI_STRICT_REASON},null,2)+'\n');"
+          STRICT_LOG_SHA256=$(sha256sum /tmp/ci-strict/strict.log | awk '{print $1}')
+          export STRICT_LOG_SHA256
+          node -e "const fs=require('node:fs');fs.writeFileSync('/tmp/ci-strict/report.json',JSON.stringify({status:'PASSED',tier:process.env.CI_TIER,reason:process.env.CI_STRICT_REASON,logSha256:process.env.STRICT_LOG_SHA256},null,2)+'\n');"
           {
             echo "## Strict Devnet Gate: PASSED"
             echo ""
             echo "- Reason: $CI_STRICT_REASON"
+            echo "- Combined build+test log SHA-256: \`$STRICT_LOG_SHA256\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record strict outcome
+        id: strict_eval
+        env:
+          STRICT_REQUIRED: ${{ needs.classify.outputs.strict_required }}
+        run: |
+          set -euo pipefail
+          if [ "$STRICT_REQUIRED" = "true" ]; then
+            echo "strict_status=PASSED" >> "$GITHUB_OUTPUT"
+          else
+            echo "strict_status=NOT_RUN" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Upload strict verification artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ci-strict-report
           path: |
             /tmp/ci-strict/
             devnet/.yaci-devnet.log
           if-no-files-found: ignore
+
+  ci-required:
+    name: ci-required
+    needs: [classify, fast, strict]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository for aggregate verdict
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js for aggregate verdict
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.WP_NODE_VERSION }}
+
+      - name: Evaluate aggregate CI gate using trusted base classifier
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_BRANCH: ${{ github.base_ref }}
+          CLASSIFY_RESULT: ${{ needs.classify.result }}
+          FAST_RESULT: ${{ needs.fast.result }}
+          STRICT_RESULT: ${{ needs.strict.result }}
+          STRICT_REQUIRED: ${{ needs.classify.outputs.strict_required }}
+          STRICT_STATUS: ${{ needs.strict.outputs.strict_status }}
+          STRICT_REASON: ${{ needs.classify.outputs.strict_reason }}
+        run: |
+          set -euo pipefail
+          TRUSTED="$RUNNER_TEMP/wp-trusted-gate"
+          rm -rf "$TRUSTED"
+          mkdir -p "$TRUSTED/.github"
+          if [ "$EVENT_NAME" = "pull_request" ] && git cat-file -e "origin/$BASE_BRANCH:.github/scripts/classify-ci.mjs" 2>/dev/null; then
+            git archive "origin/$BASE_BRANCH" .github/scripts | tar -x -C "$TRUSTED"
+          else
+            cp -a .github/scripts "$TRUSTED/.github/"
+            if [ "$EVENT_NAME" = "pull_request" ]; then
+              echo "BOOTSTRAP_UNTRUSTED: origin/$BASE_BRANCH lacks .github/scripts/classify-ci.mjs" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          node "$TRUSTED/.github/scripts/classify-ci.mjs" --gate

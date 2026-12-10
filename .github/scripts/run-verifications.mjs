@@ -1,6 +1,24 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+export function verifyFileSha256(filePath, expectedHex) {
+  const actual = createHash('sha256').update(readFileSync(filePath)).digest('hex');
+  if (actual !== expectedHex) {
+    throw new Error(`SHA-256 mismatch for ${filePath}: got ${actual}, expected ${expectedHex}`);
+  }
+  return actual;
+}
+
+export function verifyFileSriSha512(filePath, expectedSri) {
+  const actual = `sha512-${createHash('sha512').update(readFileSync(filePath)).digest('base64')}`;
+  if (actual !== expectedSri) {
+    throw new Error(`SHA-512 integrity mismatch for ${filePath}: got ${actual}, expected ${expectedSri}`);
+  }
+  return actual;
+}
 
 function collectTests(dir) {
   if (!existsSync(dir)) return [];
@@ -19,19 +37,49 @@ function collectTests(dir) {
   return files;
 }
 
-const required = 'verification/E07/E07-T01.test.mjs';
-if (!existsSync(required)) {
-  console.error(`Missing mandatory verification test: ${required}`);
-  process.exit(1);
+function main() {
+  const verifyFlagIdx = process.argv.indexOf('--verify-sha256');
+  if (verifyFlagIdx !== -1) {
+    const filePath = process.argv[verifyFlagIdx + 1];
+    const expected = process.argv[verifyFlagIdx + 2];
+    if (!filePath || !expected) {
+      throw new Error('Usage: --verify-sha256 <file> <hex>');
+    }
+    const digest = verifyFileSha256(filePath, expected);
+    console.log(`Verified sha256 ${filePath}: ${digest}`);
+    return;
+  }
+
+  const sriFlagIdx = process.argv.indexOf('--verify-sri-sha512');
+  if (sriFlagIdx !== -1) {
+    const filePath = process.argv[sriFlagIdx + 1];
+    const expected = process.argv[sriFlagIdx + 2];
+    if (!filePath || !expected) {
+      throw new Error('Usage: --verify-sri-sha512 <file> <sri>');
+    }
+    const digest = verifyFileSriSha512(filePath, expected);
+    console.log(`Verified ${filePath}: ${digest}`);
+    return;
+  }
+
+  const required = 'verification/E07/E07-T01.test.mjs';
+  if (!existsSync(required)) {
+    console.error(`Missing mandatory verification test: ${required}`);
+    process.exit(1);
+  }
+
+  const files = [
+    ...collectTests('verification/system'),
+    ...['E01', 'E02', 'E03', 'E04', 'E05', 'E06', 'E07'].flatMap((id) =>
+      collectTests(`verification/${id}`),
+    ),
+  ];
+
+  console.log(`Running ${files.length} verification test file(s): ${files.join(', ')}`);
+  const result = spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit' });
+  process.exit(result.status ?? 1);
 }
 
-const files = [
-  ...collectTests('verification/system'),
-  ...['E01', 'E02', 'E03', 'E04', 'E05', 'E06', 'E07'].flatMap((id) =>
-    collectTests(`verification/${id}`),
-  ),
-];
-
-console.log(`Running ${files.length} verification test file(s): ${files.join(', ')}`);
-const result = spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit' });
-process.exit(result.status ?? 1);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main();
+}

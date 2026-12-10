@@ -1,11 +1,134 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 function git(cwd, ...args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trimEnd();
+}
+
+function readGitFile(cwd, ref, relPath) {
+  try {
+    return execFileSync('git', ['show', `${ref}:${relPath}`], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch {
+    return null;
+  }
+}
+
+export function resolveWriterIdentity({
+  writersConfig,
+  policyBranches,
+  headRef,
+  headRepoFullName,
+  headRepoId,
+  headAuthorLogin,
+  headAuthorId,
+  baseRef = 'origin/develop',
+}) {
+  if (!writersConfig || typeof writersConfig !== 'object') {
+    throw new Error('Missing trusted base tools/ownership/writers.json');
+  }
+  const canonical = writersConfig.canonicalRepository;
+  if (!canonical || typeof canonical.fullName !== 'string' || !Number.isInteger(canonical.id)) {
+    throw new Error('Invalid canonicalRepository in trusted writers.json');
+  }
+  const parsedRepoId = Number(headRepoId);
+  const parsedAuthorId = Number(headAuthorId);
+  if (!headRepoFullName || !Number.isInteger(parsedRepoId)) {
+    throw new Error('PR head repository name and numeric id are required');
+  }
+  if (!headRef) {
+    throw new Error('PR headRef is required');
+  }
+
+  if (headRef === 'develop' && (baseRef === 'origin/main' || baseRef === 'main')) {
+    if (headRepoFullName !== canonical.fullName || parsedRepoId !== canonical.id) {
+      throw new Error(`Release PR must come from ${canonical.fullName} (${canonical.id})`);
+    }
+    return {
+      owner: 'release',
+      source: 'canonical',
+      headRepoFullName,
+      headRepoId: parsedRepoId,
+      headAuthorLogin: headAuthorLogin || 'unknown',
+      headAuthorId: Number.isInteger(parsedAuthorId) ? parsedAuthorId : null,
+      headRef,
+    };
+  }
+
+  const policyOwner = Object.keys(policyBranches).find((k) => policyBranches[k] === headRef);
+  if (!policyOwner) {
+    throw new Error(`Branch ${headRef} has no registered owner in trusted base policy`);
+  }
+
+  if (headRepoFullName === canonical.fullName && parsedRepoId === canonical.id) {
+    return {
+      owner: policyOwner,
+      source: 'canonical',
+      headRepoFullName,
+      headRepoId: parsedRepoId,
+      headAuthorLogin: headAuthorLogin || 'unknown',
+      headAuthorId: Number.isInteger(parsedAuthorId) ? parsedAuthorId : null,
+      headRef,
+    };
+  }
+
+  const forks = Array.isArray(writersConfig.forks) ? writersConfig.forks : [];
+  const fork = forks.find(
+    (entry) => entry && entry.id === parsedRepoId && entry.fullName === headRepoFullName,
+  );
+  if (!fork) {
+    throw new Error(
+      `Untrusted fork PR repository ${headRepoFullName} (id=${parsedRepoId}) is not allowlisted in trusted writers.json`,
+    );
+  }
+  if (fork.parentId !== canonical.id) {
+    throw new Error(`Fork ${headRepoFullName} parentId does not match canonical repository`);
+  }
+  if (
+    !fork.owner ||
+    !Number.isInteger(fork.owner.id) ||
+    !Number.isInteger(parsedAuthorId) ||
+    fork.owner.id !== parsedAuthorId ||
+    fork.owner.login !== headAuthorLogin
+  ) {
+    throw new Error(
+      `Fork writer mismatch for ${headRepoFullName}: got ${headAuthorLogin} (${headAuthorId}), expected ${fork.owner?.login} (${fork.owner?.id})`,
+    );
+  }
+  if (!fork.branches || !Object.hasOwn(fork.branches, headRef)) {
+    throw new Error(`Branch ${headRef} is not allowlisted for fork ${headRepoFullName}`);
+  }
+  const listedExecutor = fork.branches[headRef];
+  if (listedExecutor !== policyOwner) {
+    throw new Error(
+      `Fork branch ${headRef} executor ${listedExecutor} disagrees with policy owner ${policyOwner}`,
+    );
+  }
+
+  return {
+    owner: policyOwner,
+    source: 'allowlisted-fork',
+    headRepoFullName,
+    headRepoId: parsedRepoId,
+    headAuthorLogin,
+    headAuthorId: parsedAuthorId,
+    headRef,
+  };
 }
 
 export async function verifyPrOwnership({
@@ -13,7 +136,10 @@ export async function verifyPrOwnership({
   baseRef = 'origin/develop',
   headRef,
   headSha = 'HEAD',
-  checkInventory = true,
+  headRepoFullName,
+  headRepoId,
+  headAuthorLogin,
+  headAuthorId,
   quiet = false,
 }) {
   if (!headRef) {
@@ -26,32 +152,40 @@ export async function verifyPrOwnership({
     mkdirSync(trustedDir, { recursive: true });
 
     for (const file of ['policy.mjs', 'check.mjs', 'registry.json']) {
-      const content = execFileSync('git', ['show', `${baseRef}:tools/ownership/${file}`], {
-        cwd,
-        encoding: 'utf8',
-      });
+      const content = readGitFile(cwd, baseRef, `tools/ownership/${file}`);
+      if (content === null) {
+        throw new Error(`Missing ${baseRef}:tools/ownership/${file}`);
+      }
       writeFileSync(join(trustedDir, file), content, 'utf8');
     }
 
+    const baseWritersRaw = readGitFile(cwd, baseRef, 'tools/ownership/writers.json');
+    const writersConfig = baseWritersRaw ? JSON.parse(baseWritersRaw) : null;
+
     const policyUrl = pathToFileURL(join(trustedDir, 'policy.mjs')).href;
     const { BRANCHES, ownerFor, normalized } = await import(policyUrl);
-    const registry = JSON.parse(readFileSync(join(trustedDir, 'registry.json'), 'utf8'));
+    const baseRegistry = JSON.parse(readFileSync(join(trustedDir, 'registry.json'), 'utf8'));
 
-    if (headRef === 'develop' && (baseRef === 'origin/main' || baseRef === 'main')) {
-      if (checkInventory) {
-        execFileSync(process.execPath, [join(trustedDir, 'check.mjs'), '--inventory'], {
-          cwd,
-          stdio: 'inherit',
-        });
-      }
-      return { owner: 'release', checkedPaths: 0 };
+    const identity = resolveWriterIdentity({
+      writersConfig,
+      policyBranches: BRANCHES,
+      headRef,
+      headRepoFullName,
+      headRepoId,
+      headAuthorLogin,
+      headAuthorId,
+      baseRef,
+    });
+
+    if (identity.owner === 'release') {
+      execFileSync(process.execPath, [join(trustedDir, 'check.mjs'), '--inventory'], {
+        cwd,
+        stdio: quiet ? 'pipe' : 'inherit',
+      });
+      return { ...identity, checkedPaths: 0 };
     }
 
-    const owner = Object.keys(BRANCHES).find((key) => BRANCHES[key] === headRef);
-    if (!owner) {
-      throw new Error(`Branch ${headRef} has no registered owner in trusted base policy`);
-    }
-
+    const owner = identity.owner;
     const raw = execFileSync(
       'git',
       ['diff', '--name-status', '--no-renames', '-z', `${baseRef}...${headSha}`],
@@ -72,7 +206,7 @@ export async function verifyPrOwnership({
         violations.push(`${filePath}: executor ${owner} cannot modify ownership controls`);
         continue;
       }
-      const assigned = ownerFor(filePath, registry.scaffoldPaths);
+      const assigned = ownerFor(filePath, baseRegistry.scaffoldPaths);
       if (!assigned || assigned !== owner) {
         violations.push(`${filePath}: assigned to ${assigned ?? 'UNASSIGNED'}, branch owner is ${owner}`);
       }
@@ -89,6 +223,11 @@ export async function verifyPrOwnership({
     }
 
     if (owner !== 'lead') {
+      const baseRegistryRaw = readFileSync(join(trustedDir, 'registry.json'), 'utf8');
+      const headRegistryPath = join(cwd, 'tools', 'ownership', 'registry.json');
+      if (!existsSync(headRegistryPath) || readFileSync(headRegistryPath, 'utf8') !== baseRegistryRaw) {
+        throw new Error('Executor PR head registry.json diverges from trusted base');
+      }
       execFileSync(
         process.execPath,
         [join(trustedDir, 'check.mjs'), '--base', baseRef, '--head', headSha, '--owner', owner],
@@ -96,14 +235,90 @@ export async function verifyPrOwnership({
       );
     }
 
-    if (checkInventory) {
-      execFileSync(process.execPath, ['tools/ownership/check.mjs', '--inventory'], {
-        cwd,
-        stdio: 'inherit',
-      });
+    // Inventory always uses trusted base check.mjs + policy.mjs; executor PRs use base registry,
+    // while foundation/f0 lead PRs verify the proposed head registry against tracked files.
+    execFileSync(process.execPath, [join(trustedDir, 'check.mjs'), '--inventory'], {
+      cwd,
+      stdio: quiet ? 'pipe' : 'inherit',
+    });
+
+    return { ...identity, checkedPaths };
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+}
+
+export function runTrustedCiBootstrap({
+  cwd = process.cwd(),
+  baseRef = 'origin/develop',
+  scriptRelPath,
+  scriptArgs = [],
+  env = process.env,
+  summaryFile = env.GITHUB_STEP_SUMMARY ?? '',
+}) {
+  const normalizedScript = scriptRelPath.replace(/\\/g, '/');
+  const sandbox = mkdtempSync(join(tmpdir(), 'wp-ci-trusted-'));
+  try {
+    const trustedFiles = [
+      'tools/ownership/policy.mjs',
+      'tools/ownership/check.mjs',
+      'tools/ownership/registry.json',
+      'tools/ownership/writers.json',
+      'tools/ownership/imports.mjs',
+      'tools/ownership/artifacts.mjs',
+    ];
+    for (const rel of trustedFiles) {
+      const content = readGitFile(cwd, baseRef, rel);
+      if (content !== null) {
+        const dest = join(sandbox, rel);
+        mkdirSync(dirname(dest), { recursive: true });
+        writeFileSync(dest, content, 'utf8');
+      }
     }
 
-    return { owner, checkedPaths };
+    const ciScripts = [
+      '.github/scripts/classify-ci.mjs',
+      '.github/scripts/ci-ownership.mjs',
+      '.github/scripts/run-verifications.mjs',
+    ];
+    const untrustedBoot = [];
+    for (const rel of ciScripts) {
+      let content = readGitFile(cwd, baseRef, rel);
+      if (content === null) {
+        const localFile = resolve(cwd, rel);
+        if (!existsSync(localFile)) {
+          throw new Error(`Missing CI script ${rel} on both ${baseRef} and HEAD`);
+        }
+        content = readFileSync(localFile, 'utf8');
+        untrustedBoot.push(rel);
+      }
+      const dest = join(sandbox, rel);
+      mkdirSync(dirname(dest), { recursive: true });
+      writeFileSync(dest, content, 'utf8');
+    }
+
+    if (untrustedBoot.length > 0) {
+      const notice = `BOOTSTRAP_UNTRUSTED: ${baseRef} lacks ${untrustedBoot.join(', ')}; running PR script with trusted ${baseRef}:tools/ownership/`;
+      console.log(notice);
+      if (summaryFile) {
+        appendFileSync(summaryFile, `- ${notice}\n`);
+      }
+    }
+
+    const scriptTarget = join(sandbox, normalizedScript);
+    if (!existsSync(scriptTarget)) {
+      throw new Error(`Trusted target missing: ${normalizedScript}`);
+    }
+    const localNm = resolve(cwd, 'node_modules');
+    if (existsSync(localNm)) {
+      symlinkSync(localNm, join(sandbox, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+
+    return execFileSync(process.execPath, [scriptTarget, ...scriptArgs], {
+      cwd,
+      env: { ...env, WP_TRUSTED_ROOT: sandbox },
+      encoding: 'utf8',
+    });
   } finally {
     rmSync(sandbox, { recursive: true, force: true });
   }
@@ -120,18 +335,22 @@ async function main() {
 
   const baseBranch = process.env.GITHUB_BASE_REF || 'develop';
   const headRef = process.env.GITHUB_HEAD_REF || '';
-  const skipInventory = process.env.WP_SKIP_INVENTORY === '1';
-
   const result = await verifyPrOwnership({
     cwd: process.cwd(),
     baseRef: `origin/${baseBranch}`,
     headRef,
     headSha: 'HEAD',
-    checkInventory: !skipInventory,
+    headRepoFullName: process.env.PR_HEAD_REPO_FULL_NAME || '',
+    headRepoId: process.env.PR_HEAD_REPO_ID || '',
+    headAuthorLogin: process.env.PR_HEAD_OWNER_LOGIN || process.env.PR_AUTHOR_LOGIN || '',
+    headAuthorId: process.env.PR_HEAD_OWNER_ID || process.env.PR_AUTHOR_ID || '',
   });
-  console.log(
-    `Trusted ownership check passed for ${result.owner} (${result.checkedPaths} changed path(s))`,
-  );
+
+  const summary = `Resolved writer identity: owner=${result.owner}, source=${result.source}, repo=${result.headRepoFullName} (${result.headRepoId}), author=${result.headAuthorLogin} (${result.headAuthorId}), branch=${result.headRef}, paths=${result.checkedPaths}`;
+  console.log(summary);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Ownership and Writer Identity\n\n- ${summary}\n`);
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

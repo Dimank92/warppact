@@ -32,6 +32,7 @@ export const STRICT_TASKS = [
   'E02-T03',
   'E03-P',
   'E03-T03',
+  'E04-T01',
   'E04-T02',
   'E04-T03',
   'E05-T03',
@@ -137,6 +138,28 @@ export function classifyCiEvent(input) {
     };
   }
 
+  if (strictPaths.length > 0) {
+    return {
+      tier: 'Strict',
+      strictRequired: true,
+      strictReason: `touches D11 strict trigger paths: ${strictPaths.slice(0, 5).join(', ')}`,
+      docsOnly,
+      owner,
+      strictPaths,
+    };
+  }
+
+  if (strictVerificationFiles.length > 0) {
+    return {
+      tier: 'Strict',
+      strictRequired: true,
+      strictReason: `touches authoritative strict gate/checkpoint test ${strictVerificationFiles.join(', ')} (D11)`,
+      docsOnly,
+      owner,
+      strictPaths,
+    };
+  }
+
   if (hasStrictLabel) {
     return {
       tier: 'Strict',
@@ -159,28 +182,6 @@ export function classifyCiEvent(input) {
     };
   }
 
-  if (strictVerificationFiles.length > 0) {
-    return {
-      tier: 'Strict',
-      strictRequired: true,
-      strictReason: `touches strict gate/checkpoint test ${strictVerificationFiles.join(', ')} (D11)`,
-      docsOnly,
-      owner,
-      strictPaths,
-    };
-  }
-
-  if (strictPaths.length > 0) {
-    return {
-      tier: 'Strict',
-      strictRequired: true,
-      strictReason: `touches D11 strict trigger paths: ${strictPaths.slice(0, 5).join(', ')}`,
-      docsOnly,
-      owner,
-      strictPaths,
-    };
-  }
-
   return {
     tier: docsOnly ? 'Docs' : 'Commit/Sync',
     strictRequired: false,
@@ -191,6 +192,49 @@ export function classifyCiEvent(input) {
     owner,
     strictPaths,
   };
+}
+
+export function evaluateRequiredGate({
+  classifyResult,
+  fastResult,
+  strictResult,
+  strictRequired,
+  strictStatus,
+  strictReason = '',
+}) {
+  if (classifyResult !== 'success') {
+    return {
+      passed: false,
+      summary: `ci-required FAILED: classify concluded ${classifyResult}`,
+    };
+  }
+  if (fastResult !== 'success') {
+    return {
+      passed: false,
+      summary: `ci-required FAILED: fast concluded ${fastResult}`,
+    };
+  }
+  if (strictResult !== 'success') {
+    return {
+      passed: false,
+      summary: `ci-required FAILED: strict concluded ${strictResult}`,
+    };
+  }
+  const needsStrict = strictRequired === true || strictRequired === 'true';
+  if (needsStrict && strictStatus !== 'PASSED') {
+    return {
+      passed: false,
+      summary: `ci-required FAILED: D11 requires strict pass, got strict_status=${strictStatus || 'empty'}`,
+    };
+  }
+  if (!needsStrict && strictStatus !== 'NOT_RUN' && strictStatus !== 'PASSED') {
+    return {
+      passed: false,
+      summary: `ci-required FAILED: unexpected strict_status=${strictStatus || 'empty'} when strict_required=false`,
+    };
+  }
+  const detail = needsStrict ? 'PASSED (strict devnet passed)' : `PASSED (${strictReason || 'strict NOT_RUN per D11'})`;
+  return { passed: true, summary: `ci-required ${detail}` };
 }
 
 function readChangedFilesFromGit(eventName, baseRef) {
@@ -216,7 +260,30 @@ function readChangedFilesFromGit(eventName, baseRef) {
   return [];
 }
 
+function runGateCli() {
+  const verdict = evaluateRequiredGate({
+    classifyResult: process.env.CLASSIFY_RESULT ?? '',
+    fastResult: process.env.FAST_RESULT ?? '',
+    strictResult: process.env.STRICT_RESULT ?? '',
+    strictRequired: process.env.STRICT_REQUIRED ?? '',
+    strictStatus: process.env.STRICT_STATUS ?? '',
+    strictReason: process.env.STRICT_REASON ?? '',
+  });
+  console.log(verdict.summary);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Aggregate Gate\n\n- ${verdict.summary}\n`);
+  }
+  if (!verdict.passed) {
+    process.exit(1);
+  }
+}
+
 function main() {
+  if (process.argv.includes('--gate')) {
+    runGateCli();
+    return;
+  }
+
   const eventName = process.env.GITHUB_EVENT_NAME ?? 'pull_request';
   const baseRef = process.env.GITHUB_BASE_REF || 'develop';
   const headRef = process.env.GITHUB_HEAD_REF || process.env.GITHUB_REF_NAME || '';

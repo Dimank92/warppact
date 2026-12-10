@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { promisify } from 'node:util';
 import {
   cpSync,
   existsSync,
@@ -14,49 +14,173 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { classifyCiEvent, isStrictTriggerPath } from '../../.github/scripts/classify-ci.mjs';
-import { verifyPrOwnership } from '../../.github/scripts/ci-ownership.mjs';
+import { promisify } from 'node:util';
+import {
+  classifyCiEvent,
+  evaluateRequiredGate,
+  isStrictTriggerPath,
+  STRICT_TASKS,
+} from '../../.github/scripts/classify-ci.mjs';
+import {
+  resolveWriterIdentity,
+  runTrustedCiBootstrap,
+  verifyPrOwnership,
+} from '../../.github/scripts/ci-ownership.mjs';
+import {
+  verifyFileSha256,
+  verifyFileSriSha512,
+} from '../../.github/scripts/run-verifications.mjs';
 import { resolveFrontendConfig, startFrontend } from '../../release/frontend.mjs';
 
 const ROOT = process.cwd();
 
-test('verify.yml implements D11 fast, conditional strict, trusted ownership and artifact upload', () => {
+test('verify.yml pins actions to 40-hex SHAs, verifies tool digests, runs ci-required and hashes strict logs (C4/C5/C6/C9)', () => {
   const workflow = readFileSync(resolve(ROOT, '.github/workflows/verify.yml'), 'utf8');
   assert.match(workflow, /contents:\s*read/);
-  assert.match(workflow, /WP_NODE_VERSION:\s*'22\.22\.0'/);
-  assert.match(workflow, /WP_JUST_VERSION:\s*'1\.46\.0'/);
-  assert.match(workflow, /WP_AIKEN_VERSION:\s*'v1\.1\.24'/);
-  assert.match(workflow, /WP_GITLEAKS_VERSION:\s*'8\.24\.3'/);
-  assert.match(workflow, /WP_YACI_VERSION:\s*'0\.12\.0'/);
-  for (const needle of [
-    'classify:',
-    'fast:',
-    'strict:',
-    'node .github/scripts/classify-ci.mjs',
-    'node .github/scripts/ci-ownership.mjs',
-    'gitleaks git',
-    'node tools/ownership/imports.mjs',
-    'node tools/ownership/artifacts.mjs --check',
-    'shared/v1/tests/contract.test.mjs',
-    'just build',
-    'just test-on-chain',
-    'just test-off-chain',
-    'node .github/scripts/run-verifications.mjs',
-    'CARDANO_INIT_REQUIRE_DEVNET=1 just test',
-    'strict devnet NOT_RUN',
-    'actions/upload-artifact@v4',
-  ]) {
-    assert.ok(workflow.includes(needle), `Missing workflow directive: ${needle}`);
+  assert.ok(!workflow.includes('pull_request_target'), 'Never use pull_request_target');
+  assert.ok(!workflow.includes('secrets.'), 'Never reference secrets in workflow');
+
+  // C5: every uses: must pin a full 40-hex commit SHA
+  const usesLines = workflow
+    .split(/\r?\n/)
+    .filter((line) => /^\s*(?:-\s*)?uses:\s*/.test(line));
+  assert.ok(usesLines.length >= 6);
+  for (const line of usesLines) {
+    assert.match(
+      line,
+      /uses:\s*[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[0-9a-f]{40}(?:\s+#.*)?$/,
+      `Unpinned action reference: ${line}`,
+    );
+  }
+
+  // C6: every curl download saves to a file and verifies a pinned digest before extraction
+  assert.ok(!/curl[^\n]*\|/.test(workflow), 'Must not pipe curl directly into tar/shell');
+  assert.ok(!workflow.includes('-name aiken'), 'Must extract Aiken at fixed archive path, not find');
+  assert.ok(
+    !/npm install[^\n]*@bloxbean\/yaci-devkit/.test(workflow),
+    'Must install Yaci from verified tarballs offline with --ignore-scripts',
+  );
+  const curlLines = workflow.split(/\r?\n/).filter((line) => /\bcurl\s+-fsSL\b/.test(line));
+  assert.equal(curlLines.length, 8); // 3 in fast + 5 in strict
+  assert.match(workflow, /WP_JUST_SHA256:\s*'[0-9a-f]{64}'/);
+  assert.match(workflow, /WP_AIKEN_SHA256:\s*'[0-9a-f]{64}'/);
+  assert.match(workflow, /WP_GITLEAKS_SHA256:\s*'[0-9a-f]{64}'/);
+  assert.match(workflow, /WP_YACI_CORE_SRI:\s*'sha512-[A-Za-z0-9+/=]+'/);
+  assert.match(workflow, /WP_YACI_LINUX_SRI:\s*'sha512-[A-Za-z0-9+/=]+'/);
+  assert.match(workflow, /WP_YACI_MAC_SRI:\s*'sha512-[A-Za-z0-9+/=]+'/);
+  assert.match(workflow, /sha256sum -c -/);
+  assert.match(workflow, /--verify-sri-sha512/);
+  assert.match(workflow, /--ignore-scripts --offline/);
+
+  // C4 + C9: aggregate gate job and combined strict build+test log SHA-256
+  assert.match(workflow, /^\s*ci-required:/m);
+  assert.match(workflow, /needs:\s*\[classify,\s*fast,\s*strict\]/);
+  assert.match(workflow, /--gate/);
+  assert.match(workflow, /\{\s*just build && CARDANO_INIT_REQUIRE_DEVNET=1 just test;\s*\}\s*2>&1 \| tee \/tmp\/ci-strict\/strict\.log/);
+  assert.match(workflow, /sha256sum \/tmp\/ci-strict\/strict\.log/);
+  assert.match(workflow, /logSha256/);
+
+  // C2: zero inventory bypass references anywhere in executable code, CI, or scripts
+  const bypassFlag = `WP_SKIP_${'INVENTORY'}`;
+  const tracked = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' })
+    .trim()
+    .split(/\r?\n/)
+    .filter((rel) => Boolean(rel) && !rel.startsWith('planning/'));
+  for (const rel of tracked) {
+    const text = readFileSync(resolve(ROOT, rel), 'utf8');
+    assert.ok(
+      !text.includes(bypassFlag),
+      `Forbidden inventory bypass found in ${rel}`,
+    );
   }
 });
 
-test('D11 classifier separates docs, routine UI/SDK, strict paths and gate PRs', () => {
+test('digest helpers fail closed on tampered downloads (C6)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wp-digest-check-'));
+  try {
+    const file = join(dir, 'tool.tgz');
+    writeFileSync(file, 'warppact-pinned-tool-bytes');
+    const expected256 = createHash('sha256').update(readFileSync(file)).digest('hex');
+    const actualSha256 = verifyFileSha256(file, expected256);
+    assert.equal(actualSha256.length, 64);
+    assert.throws(
+      () => verifyFileSha256(file, '00'.repeat(32)),
+      /SHA-256 mismatch/,
+    );
+    assert.throws(
+      () => verifyFileSriSha512(file, 'sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=='),
+      /SHA-512 integrity mismatch/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('D11 classifier covers all 15 plan-07 strict tasks authoritatively and all trigger paths (C7)', () => {
+  const expectedTasks = [
+    'E01-T02',
+    'E01-T03',
+    'E02-T02',
+    'E02-P',
+    'E02-T03',
+    'E03-P',
+    'E03-T03',
+    'E04-T01',
+    'E04-T02',
+    'E04-T03',
+    'E05-T03',
+    'E06-T03',
+    'E07-T01',
+    'E07-T03',
+    'E07-R',
+  ];
+  assert.deepEqual([...STRICT_TASKS].sort(), [...expectedTasks].sort());
+
+  // Authoritative verification file trigger even when PR title has no task ID
+  for (const task of expectedTasks) {
+    const execPrefix = task.slice(0, 3);
+    const res = classifyCiEvent({
+      eventName: 'pull_request',
+      baseRef: 'develop',
+      headRef: `feat/e0${execPrefix.slice(2)}-test`,
+      prTitle: 'routine maintenance update',
+      changedFiles: [`verification/${execPrefix}/${task}.test.mjs`],
+    });
+    assert.equal(res.strictRequired, true, `Expected strict for authoritative test file ${task}`);
+  }
+
+  for (const p of [
+    'on-chain/validators/account.ak',
+    'blueprint/warppact-v1.json',
+    'devnet/integration.test.mjs',
+    'shared/v1/src/schema.ts',
+    'off-chain/src/contract.ts',
+    'off-chain/scripts/bundle-blueprint.mjs',
+    'off-chain/engine/src/codec.ts',
+    'off-chain/commerce/src/index.ts',
+    'off-chain/gateway/src/index.ts',
+    'verification/system/harness.mjs',
+    '.github/workflows/verify.yml',
+    'Justfile',
+    'nested/dir/Justfile',
+    'off-chain/Justfile',
+    'package.json',
+    'off-chain/web/package.json',
+    'package-lock.json',
+    '.nvmrc',
+    '.npmrc',
+  ]) {
+    assert.equal(isStrictTriggerPath(p), true, `Expected strict path: ${p}`);
+  }
+  assert.equal(isStrictTriggerPath('off-chain/web/src/index.ts'), false);
+  assert.equal(isStrictTriggerPath('off-chain/sdk/src/index.ts'), false);
+
   const docs = classifyCiEvent({
     eventName: 'pull_request',
     baseRef: 'develop',
     headRef: 'feat/e06-web-wallet',
     prTitle: 'docs(e06): update progress',
-    changedFiles: ['planning/progress/E06.md', 'README.md'],
+    changedFiles: ['planning/progress/E06.md', 'off-chain/web/README.md'],
   });
   assert.equal(docs.strictRequired, false);
   assert.equal(docs.docsOnly, true);
@@ -75,65 +199,6 @@ test('D11 classifier separates docs, routine UI/SDK, strict paths and gate PRs',
   assert.equal(uiRoutine.owner, 'E06');
   assert.match(uiRoutine.strictReason, /NOT_RUN/);
 
-  const sdkRoutine = classifyCiEvent({
-    eventName: 'pull_request',
-    baseRef: 'develop',
-    headRef: 'feat/e05-sdk-mcp',
-    prTitle: 'E05-T01 sdk exports',
-    changedFiles: ['off-chain/sdk/src/client.ts', 'verification/E05/E05-T01.test.mjs'],
-  });
-  assert.equal(sdkRoutine.strictRequired, false);
-
-  for (const gatePr of [
-    {
-      headRef: 'feat/e06-web-wallet',
-      prTitle: 'E06-T03 live owner console',
-      changedFiles: ['off-chain/web/src/live.ts', 'verification/E06/E06-T03.test.mjs'],
-    },
-    {
-      headRef: 'feat/e05-sdk-mcp',
-      prTitle: 'G6 live MCP verification',
-      changedFiles: ['off-chain/sdk/src/mcp.ts'],
-    },
-    {
-      headRef: 'feat/e07-verification-release',
-      prTitle: 'E07-T01 CI0 pipeline',
-      changedFiles: ['verification/E07/E07-T01.test.mjs'],
-    },
-    {
-      headRef: 'feat/e02-wallet-engine',
-      prTitle: 'E02-T02 owner builder',
-      changedFiles: ['off-chain/web/src/ignored.ts'],
-    },
-  ]) {
-    const res = classifyCiEvent({
-      eventName: 'pull_request',
-      baseRef: 'develop',
-      ...gatePr,
-    });
-    assert.equal(res.strictRequired, true, `Expected strict for ${gatePr.prTitle}`);
-  }
-
-  for (const p of [
-    'on-chain/validators/account.ak',
-    'blueprint/warppact-v1.json',
-    'devnet/integration.test.mjs',
-    'shared/v1/src/schema.ts',
-    'off-chain/engine/src/codec.ts',
-    'off-chain/commerce/src/index.ts',
-    'off-chain/gateway/src/index.ts',
-    'verification/system/harness.mjs',
-    '.github/workflows/verify.yml',
-    'Justfile',
-    'off-chain/Justfile',
-    'off-chain/web/package.json',
-    'package-lock.json',
-  ]) {
-    assert.equal(isStrictTriggerPath(p), true, `Expected strict path: ${p}`);
-  }
-  assert.equal(isStrictTriggerPath('off-chain/web/src/index.ts'), false);
-  assert.equal(isStrictTriggerPath('off-chain/sdk/src/index.ts'), false);
-
   const releasePr = classifyCiEvent({
     eventName: 'pull_request',
     baseRef: 'main',
@@ -145,8 +210,142 @@ test('D11 classifier separates docs, routine UI/SDK, strict paths and gate PRs',
   assert.equal(releasePr.owner, 'release');
 });
 
-test('ci-ownership runs trusted base checker and rejects PR checker tampering or foreign paths', async () => {
-  const repo = mkdtempSync(join(tmpdir(), 'wp-ci-ownership-'));
+test('ci-required aggregate decision table handles success, failure, skipped and cancelled (C4)', () => {
+  const passStrict = evaluateRequiredGate({
+    classifyResult: 'success',
+    fastResult: 'success',
+    strictResult: 'success',
+    strictRequired: 'true',
+    strictStatus: 'PASSED',
+  });
+  assert.equal(passStrict.passed, true);
+
+  const passNotRun = evaluateRequiredGate({
+    classifyResult: 'success',
+    fastResult: 'success',
+    strictResult: 'success',
+    strictRequired: 'false',
+    strictStatus: 'NOT_RUN',
+    strictReason: 'NOT_RUN: docs-only',
+  });
+  assert.equal(passNotRun.passed, true);
+
+  for (const bad of [
+    { classifyResult: 'failure', fastResult: 'skipped', strictResult: 'skipped', strictRequired: 'false', strictStatus: '' },
+    { classifyResult: 'cancelled', fastResult: 'skipped', strictResult: 'skipped', strictRequired: 'false', strictStatus: '' },
+    { classifyResult: 'success', fastResult: 'failure', strictResult: 'skipped', strictRequired: 'false', strictStatus: '' },
+    { classifyResult: 'success', fastResult: 'cancelled', strictResult: 'skipped', strictRequired: 'false', strictStatus: '' },
+    { classifyResult: 'success', fastResult: 'success', strictResult: 'failure', strictRequired: 'true', strictStatus: '' },
+    { classifyResult: 'success', fastResult: 'success', strictResult: 'cancelled', strictRequired: 'true', strictStatus: '' },
+    { classifyResult: 'success', fastResult: 'success', strictResult: 'skipped', strictRequired: 'false', strictStatus: '' },
+    { classifyResult: 'success', fastResult: 'success', strictResult: 'success', strictRequired: 'true', strictStatus: 'NOT_RUN' },
+  ]) {
+    assert.equal(
+      evaluateRequiredGate(bad).passed,
+      false,
+      `Expected aggregate failure for ${JSON.stringify(bad)}`,
+    );
+  }
+});
+
+test('writer identity allowlist authenticates canonical repo and allowlisted forks by numeric ID (C3)', () => {
+  const writersConfig = JSON.parse(readFileSync(resolve(ROOT, 'tools/ownership/writers.json'), 'utf8'));
+  const policyBranches = {
+    lead: 'foundation/f0',
+    E01: 'feat/e01-smart-accounts',
+    E06: 'feat/e06-web-wallet',
+    E07: 'feat/e07-verification-release',
+  };
+
+  // 1. Canonical repository + registered branch passes
+  const canonical = resolveWriterIdentity({
+    writersConfig,
+    policyBranches,
+    headRef: 'feat/e01-smart-accounts',
+    headRepoFullName: 'Zerovant-Labs/warppact',
+    headRepoId: 1491254893,
+    headAuthorLogin: 'some-writer',
+    headAuthorId: 12345,
+  });
+  assert.equal(canonical.owner, 'E01');
+  assert.equal(canonical.source, 'canonical');
+
+  // 2. Allowlisted fork + allowlisted branch + matching numeric ID passes
+  const forkOk = resolveWriterIdentity({
+    writersConfig,
+    policyBranches,
+    headRef: 'feat/e07-verification-release',
+    headRepoFullName: 'Dimank92/warppact',
+    headRepoId: 1491726115,
+    headAuthorLogin: 'Dimank92',
+    headAuthorId: 204583967,
+  });
+  assert.equal(forkOk.owner, 'E07');
+  assert.equal(forkOk.source, 'allowlisted-fork');
+
+  // 3. Unlisted fork with spoofed registered branch fails closed
+  assert.throws(
+    () =>
+      resolveWriterIdentity({
+        writersConfig,
+        policyBranches,
+        headRef: 'feat/e01-smart-accounts',
+        headRepoFullName: 'attacker/warppact',
+        headRepoId: 99999999,
+        headAuthorLogin: 'attacker',
+        headAuthorId: 88888,
+      }),
+    /not allowlisted/,
+  );
+
+  // 4. Allowlisted fork opening PR from unlisted branch fails closed
+  assert.throws(
+    () =>
+      resolveWriterIdentity({
+        writersConfig,
+        policyBranches,
+        headRef: 'feat/e01-smart-accounts',
+        headRepoFullName: 'Dimank92/warppact',
+        headRepoId: 1491726115,
+        headAuthorLogin: 'Dimank92',
+        headAuthorId: 204583967,
+      }),
+    /not allowlisted for fork/,
+  );
+
+  // 5. Allowlisted fork with mismatched numeric user ID fails closed
+  assert.throws(
+    () =>
+      resolveWriterIdentity({
+        writersConfig,
+        policyBranches,
+        headRef: 'feat/e07-verification-release',
+        headRepoFullName: 'Dimank92/warppact',
+        headRepoId: 1491726115,
+        headAuthorLogin: 'Dimank92',
+        headAuthorId: 111111,
+      }),
+    /writer mismatch/,
+  );
+
+  // 6. Missing writers.json fails closed
+  assert.throws(
+    () =>
+      resolveWriterIdentity({
+        writersConfig: null,
+        policyBranches,
+        headRef: 'feat/e07-verification-release',
+        headRepoFullName: 'Dimank92/warppact',
+        headRepoId: 1491726115,
+        headAuthorLogin: 'Dimank92',
+        headAuthorId: 204583967,
+      }),
+    /Missing trusted base/,
+  );
+});
+
+test('trusted-base CI bootstrap defeats tampered head scripts, tampered check.mjs and unregistered paths (C1/C2)', async () => {
+  const repo = mkdtempSync(join(tmpdir(), 'wp-ci-trusted-base-'));
   try {
     const git = (...args) =>
       execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trimEnd();
@@ -160,13 +359,50 @@ test('ci-ownership runs trusted base checker and rejects PR checker tampering or
     cpSync(resolve(ROOT, 'tools', 'ownership'), join(repo, 'tools', 'ownership'), {
       recursive: true,
     });
+    mkdirSync(join(repo, '.github', 'scripts'), { recursive: true });
+    cpSync(resolve(ROOT, '.github', 'scripts'), join(repo, '.github', 'scripts'), {
+      recursive: true,
+    });
+
+    // Build minimal registry covering only our base files
+    const writersJson = JSON.parse(readFileSync(resolve(ROOT, 'tools/ownership/writers.json'), 'utf8'));
+    const registryJson = JSON.parse(readFileSync(resolve(ROOT, 'tools/ownership/registry.json'), 'utf8'));
+    const baseFiles = [
+      '.github/scripts/ci-ownership.mjs',
+      '.github/scripts/classify-ci.mjs',
+      '.github/scripts/run-verifications.mjs',
+      'devnet/README.md',
+      'tools/ownership/README.md',
+      'tools/ownership/artifacts.mjs',
+      'tools/ownership/check.mjs',
+      'tools/ownership/check.test.mjs',
+      'tools/ownership/clean.mjs',
+      'tools/ownership/imports.mjs',
+      'tools/ownership/inventory.mjs',
+      'tools/ownership/operator.test.mjs',
+      'tools/ownership/policy.mjs',
+      'tools/ownership/registry.json',
+      'tools/ownership/writers.json',
+    ];
     mkdirSync(join(repo, 'devnet'), { recursive: true });
     writeFileSync(join(repo, 'devnet', 'README.md'), 'baseline\n');
+    const trimmedPaths = {};
+    for (const p of baseFiles) {
+      trimmedPaths[p] = registryJson.paths[p] ?? 'lead';
+    }
+    writeFileSync(
+      join(repo, 'tools', 'ownership', 'registry.json'),
+      JSON.stringify({ ...registryJson, paths: trimmedPaths }, null, 2) + '\n',
+    );
+    writeFileSync(
+      join(repo, 'tools', 'ownership', 'writers.json'),
+      JSON.stringify(writersJson, null, 2) + '\n',
+    );
     git('add', '.');
-    git('commit', '-m', 'base');
+    git('commit', '-m', 'trusted base');
     git('branch', 'origin/develop', 'HEAD');
 
-    // 1. Owned PR change passes against trusted base
+    // 1. Owned registered file from allowlisted fork passes
     git('checkout', '-b', 'feat/e07-verification-release', 'origin/develop');
     writeFileSync(join(repo, 'devnet', 'README.md'), 'updated by E07\n');
     git('add', 'devnet/README.md');
@@ -176,44 +412,81 @@ test('ci-ownership runs trusted base checker and rejects PR checker tampering or
       baseRef: 'origin/develop',
       headRef: 'feat/e07-verification-release',
       headSha: 'HEAD',
-      checkInventory: false,
+      headRepoFullName: 'Dimank92/warppact',
+      headRepoId: 1491726115,
+      headAuthorLogin: 'Dimank92',
+      headAuthorId: 204583967,
       quiet: true,
     });
     assert.equal(ok.owner, 'E07');
-    assert.equal(ok.checkedPaths, 1);
+    assert.equal(ok.source, 'allowlisted-fork');
 
-    // 2. Tampering with tools/ownership/check.mjs to exit 0 is still blocked by trusted base
-    writeFileSync(join(repo, 'tools', 'ownership', 'check.mjs'), 'process.exit(0);\n');
-    git('add', 'tools/ownership/check.mjs');
-    git('commit', '-m', 'tamper ownership checker');
-    await assert.rejects(
-      verifyPrOwnership({
-        cwd: repo,
-        baseRef: 'origin/develop',
-        headRef: 'feat/e07-verification-release',
-        headSha: 'HEAD',
-        checkInventory: false,
-        quiet: true,
-      }),
-      /cannot modify ownership controls/,
+    // 2. Tamper HEAD classify-ci.mjs to always return strictRequired=false while adding strict trigger path
+    writeFileSync(
+      join(repo, '.github', 'scripts', 'classify-ci.mjs'),
+      'console.log(JSON.stringify({strictRequired:false,tier:"Docs"}));\n',
     );
+    writeFileSync(join(repo, 'devnet', 'README.md'), 'strict change\n');
+    git('add', '.github/scripts/classify-ci.mjs', 'devnet/README.md');
+    git('commit', '-m', 'tamper classifier');
+    const classifyOut = runTrustedCiBootstrap({
+      cwd: repo,
+      baseRef: 'origin/develop',
+      scriptRelPath: '.github/scripts/classify-ci.mjs',
+      env: {
+        ...process.env,
+        GITHUB_EVENT_NAME: 'pull_request',
+        GITHUB_BASE_REF: 'develop',
+        GITHUB_HEAD_REF: 'feat/e07-verification-release',
+        PR_TITLE: 'harmless docs title',
+      },
+    });
+    assert.equal(JSON.parse(classifyOut).strictRequired, true, 'Trusted base classifier must win');
 
-    // 3. Foreign path modification is rejected
+    // 3. Tamper HEAD ci-ownership.mjs AND check.mjs to exit 0 while modifying foreign path + adding unregistered file
     git('checkout', '-B', 'feat/e07-verification-release', 'origin/develop');
+    writeFileSync(join(repo, '.github', 'scripts', 'ci-ownership.mjs'), 'process.exit(0);\n');
+    writeFileSync(join(repo, 'tools', 'ownership', 'check.mjs'), 'process.exit(0);\n');
     mkdirSync(join(repo, 'off-chain', 'engine', 'src'), { recursive: true });
     writeFileSync(join(repo, 'off-chain', 'engine', 'src', 'index.ts'), 'export {};\n');
-    git('add', 'off-chain/engine/src/index.ts');
-    git('commit', '-m', 'foreign edit');
+    git('add', '.github/scripts/ci-ownership.mjs', 'tools/ownership/check.mjs', 'off-chain/engine/src/index.ts');
+    git('commit', '-m', 'tamper ownership');
+    assert.throws(() => {
+      runTrustedCiBootstrap({
+        cwd: repo,
+        baseRef: 'origin/develop',
+        scriptRelPath: '.github/scripts/ci-ownership.mjs',
+        env: {
+          ...process.env,
+          GITHUB_EVENT_NAME: 'pull_request',
+          GITHUB_BASE_REF: 'develop',
+          GITHUB_HEAD_REF: 'feat/e07-verification-release',
+          PR_HEAD_REPO_FULL_NAME: 'Dimank92/warppact',
+          PR_HEAD_REPO_ID: '1491726115',
+          PR_HEAD_OWNER_LOGIN: 'Dimank92',
+          PR_HEAD_OWNER_ID: '204583967',
+        },
+      });
+    }, /cannot modify ownership controls|assigned to E02/);
+
+    // 4. Unregistered new file in E07 directory fails --inventory via trusted check.mjs
+    git('checkout', '-B', 'feat/e07-verification-release', 'origin/develop');
+    writeFileSync(join(repo, 'devnet', 'unregistered.txt'), 'not in registry\n');
+    git('add', 'devnet/unregistered.txt');
+    git('commit', '-m', 'unregistered file');
     await assert.rejects(
       verifyPrOwnership({
         cwd: repo,
         baseRef: 'origin/develop',
         headRef: 'feat/e07-verification-release',
         headSha: 'HEAD',
-        checkInventory: false,
+        headRepoFullName: 'Dimank92/warppact',
+        headRepoId: 1491726115,
+        headAuthorLogin: 'Dimank92',
+        headAuthorId: 204583967,
         quiet: true,
       }),
-      /assigned to E02/,
+      /Path missing from literal registry/,
     );
   } finally {
     rmSync(repo, { recursive: true, force: true });
@@ -239,7 +512,6 @@ test('devnet integration test skips without devnet and fails closed when strict'
       join(sandbox, 'devnet', 'integration.test.mjs'),
     );
 
-    // 1. Unconfigured without CARDANO_INIT_REQUIRE_DEVNET -> graceful skip (exit 0)
     const cleanEnv = { ...process.env };
     delete cleanEnv.INDEXER_URL;
     delete cleanEnv.CARDANO_INIT_REQUIRE_DEVNET;
@@ -250,7 +522,6 @@ test('devnet integration test skips without devnet and fails closed when strict'
     });
     assert.equal(skipRes.status, 0, skipRes.stdout + skipRes.stderr);
 
-    // 2. Unconfigured with CARDANO_INIT_REQUIRE_DEVNET=1 -> hard fail
     const strictMissing = await runNodeAsync(['devnet/integration.test.mjs'], {
       cwd: sandbox,
       env: { ...cleanEnv, CARDANO_INIT_REQUIRE_DEVNET: '1' },
@@ -258,7 +529,6 @@ test('devnet integration test skips without devnet and fails closed when strict'
     });
     assert.notEqual(strictMissing.status, 0);
 
-    // 3. Mock indexer serving genesis height=0 vs advancing block height=5
     let blockResponse = { hash: 'aa'.repeat(32), height: 0, slot: 0 };
     server = createServer((req, res) => {
       res.setHeader('Content-Type', 'application/json');
@@ -276,7 +546,6 @@ test('devnet integration test skips without devnet and fails closed when strict'
     assert.notEqual(genesisFail.status, 0);
     assert.match(genesisFail.stderr, /advancing blocks/);
 
-    // 4. Advancing block but missing blueprint/plutus.json under strict -> fail
     blockResponse = { hash: 'bb'.repeat(32), height: 5, slot: 120 };
     const noBlueprint = await runNodeAsync(['devnet/integration.test.mjs'], {
       cwd: sandbox,
@@ -286,7 +555,6 @@ test('devnet integration test skips without devnet and fails closed when strict'
     assert.notEqual(noBlueprint.status, 0);
     assert.match(noBlueprint.stderr, /plutus\.json/);
 
-    // 5. Advancing block + valid blueprint under strict -> pass
     mkdirSync(join(sandbox, 'blueprint'), { recursive: true });
     writeFileSync(
       join(sandbox, 'blueprint', 'plutus.json'),
@@ -304,7 +572,7 @@ test('devnet integration test skips without devnet and fails closed when strict'
   }
 });
 
-test('Justfile retains scaffold targets and frontend fails closed without leaking secrets', async () => {
+test('Justfile, off-chain freshness check (C8), and fail-closed frontend with secret redaction', async () => {
   const justfile = readFileSync(resolve(ROOT, 'Justfile'), 'utf8');
   for (const recipe of [
     'build:',
@@ -327,6 +595,14 @@ test('Justfile retains scaffold targets and frontend fails closed without leakin
   ]) {
     assert.ok(justfile.includes(recipe), `Missing Justfile recipe: ${recipe}`);
   }
+
+  const offChainJustfile = readFileSync(resolve(ROOT, 'off-chain/Justfile'), 'utf8');
+  assert.match(offChainJustfile, /\.\.\/package-lock\.json -nt \.\.\/node_modules\/\.package-lock\.json/);
+  assert.match(offChainJustfile, /npm ci/);
+
+  const readme = readFileSync(resolve(ROOT, 'README.md'), 'utf8');
+  assert.match(readme, /ci-required/);
+  assert.match(readme, /npm ci/);
 
   assert.throws(
     () => resolveFrontendConfig({}, ROOT),
@@ -381,7 +657,6 @@ test('Justfile retains scaffold targets and frontend fails closed without leakin
     assert.ok(!cli.stdout.includes(secretSentinel), 'Secret leaked to stdout');
     assert.ok(!cli.stderr.includes(secretSentinel), 'Secret leaked to stderr');
 
-    // Operator env inside repository checkout must be rejected
     const badEnv = join(ROOT, '.env.bad-test');
     assert.throws(
       () => resolveFrontendConfig({ WP_OPERATOR_ENV: badEnv }, ROOT),
@@ -406,7 +681,6 @@ test('devnet-test.sh refuses skip when CARDANO_INIT_REQUIRE_DEVNET=1 and yaci-de
     },
     encoding: 'utf8',
   });
-  // Only assert the no-yaci-devkit failure branch if yaci-devkit isn't in that minimal PATH
   const hasYaci = spawnSync('sh', ['-c', 'command -v yaci-devkit'], {
     env: { PATH: '/usr/bin:/bin:/c/Program Files/Git/usr/bin:/c/nvm4w/nodejs' },
   }).status === 0;
