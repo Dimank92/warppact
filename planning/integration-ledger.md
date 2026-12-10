@@ -263,16 +263,18 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "branch": "foundation/f0",
   "baseSha": "b3f4eadc720e8f39fe4d129fa8abade144118e3e",
   "changeSha": "d1b1cb3f00a605b3e6ecde7d9bcc2e8624ebac71",
-  "headSha": "recorded at merge; no commit embeds its own SHA",
-  "prNumber": null,
-  "state": "READY_FOR_REVIEW",
-  "mergedSha": null,
+  "headSha": "032be36da548147242cf491000e59a40cdd49f59",
+  "prNumber": 12,
+  "state": "PASSED",
+  "mergedSha": "d3348d8e11282b9f364cc59c765f8b93a499abdd",
   "change": "21 literal E03 entries added to tools/ownership/registry.json: off-chain/commerce/src/{profile,quote,client,facilitator,merchant,store,delivery,http,probe}.ts, off-chain/commerce/tests/{profile,quote,client,merchant,delivery,probe}.test.mjs, off-chain/commerce/{PROFILE,EVIDENCE}.md and verification/E03/{E03-T01,E03-T02,E03-P,E03-T03}.test.mjs, as approved before source creation. Nothing removed or reassigned; scaffoldPaths and checker unchanged. policy.mjs partition agrees for all 190 entries.",
   "tests": "D11 Commit tier on H1, Node 22.22.0/npm 10.9.4, at changeSha: staged diff check, staged gitleaks, staged ownership (lead), inventory 149, V1 11/11 and just test-foundation 15/15 PASSED (log SHA-256 f1e55f33356d8069351df8850a8c2c6d81d744dc778a599ceb91824ac96f7ecf). After merging develop b3f4ead: ownership base/head (lead), inventory 154, V1 11/11, test-foundation 15/15, imports 19, 30 artifact hashes PASSED (log SHA-256 9aed805b6d085f3899e64f2d32bcb411b30fd29e156aef7a8eed59f814fe59cc). PR #10 head 5fbd82e: all 13 changed paths resolve to E03, 9 of them newly registered here; the real check.mjs --inventory with this registry on that tree PASSED (158 paths). just build and strict devnet NOT_RUN: no gate and no strict trigger path.",
   "consumers": [
     "E03 (PR #10)"
   ],
-  "nextAction": "Lead review and merge authorization. Then release E01 to sync and run strict for PR #6."
+  "nextAction": "Done. E03 syncs and repeats strict for PR #10 only at integration order step 4.",
+  "mergedAtUTC": "2026-12-10T19:08:20Z",
+  "mergeEvidence": "Merged by integral-830 on technical lead authorization through the SETUP section 4 queue (WP_CI0=pending, verified head 032be36 = PR head, base b3f4ead). Merge parents b3f4eadc720e8f39fe4d129fa8abade144118e3e and the head; merged tree b2a1634a094cc98ea4e8ffd303254a141bea156c equals the head tree. No strict trigger path; Commit/Sync evidence as recorded in tests."
 }
 ```
 
@@ -284,12 +286,52 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "decision": "Technical lead approved sequence: (1) PR #7 E02-T01 after strict verification and independent review; (2) E03 registry PR; (3) E01 synchronizes the resulting develop and completes strict acceptance for PR #6; (4) after PR #6 merges, E03 synchronizes and completes strict acceptance for PR #10. develop is not advanced during another executor's active strict verification without coordinating the resulting revalidation.",
   "status": {
     "step1": "PASSED (PR #7 merged as b3f4eadc720e8f39fe4d129fa8abade144118e3e)",
-    "step2": "READY_FOR_REVIEW",
-    "step3": "WAITING on step 2",
+    "step2": "PASSED (PR #12 merged as d3348d8e11282b9f364cc59c765f8b93a499abdd)",
+    "step3": "IN_PROGRESS: E01 released 2026-12-10 after the PR #12 merge to sync develop d3348d8 (expected synced tree 8a2e326bcbaf8f352955fcb016a35bf585cfd1c4) and run strict; E01 holds the exclusive H1 devnet window. develop is frozen until PR #6 is decided.",
     "step4": "WAITING on step 3"
   },
   "pr6Review": "Lead review of PR #6 head 1d105373bccfbae69ddab431fcd3503084abf7e3 (strict PASSED on base b3fd69b, log SHA-256 ded0a77f7c7e8d22e0f843cd08c96de8e7f768fe7523d584d390833632ecfe85, operator-local): no correctness or security defect. Not accepted: the head lacks the current develop and the synced tree will differ, so D11 identical-tree reuse does not apply; one strict run on the synced head is required before merge. Low/nit carried to E01-T02: vacuous handler_rejects_bad_mint_redeemer case, testkit guard should also cover validators/account.ak. Spec note for E06/E02: the account script address must never be shown as a plain deposit address. G1 and live WarpPact transactions are NOT claimed.",
-  "pr10Status": "Draft. Strict at 42e6763 FAILED at literal inventory (log SHA-256 4fce3c780c76a8662378bc36f7230d64e3f9eea25b53e821b4ab09bb9a871995); devnet phase NOT_RUN. Requires step 2, sync and a fresh strict run at step 4."
+  "pr10Status": "Draft. Strict at 42e6763 FAILED at literal inventory (log SHA-256 4fce3c780c76a8662378bc36f7230d64e3f9eea25b53e821b4ab09bb9a871995); devnet phase NOT_RUN. Requires step 2, sync and a fresh strict run at step 4.",
+  "queuedAfterPr6": [
+    "DEP-E02 lead registry/dependency PR (strict required in a separately authorized window)",
+    "E06 PR #11 (not yet reviewed)"
+  ]
+}
+```
+
+```json
+{
+  "id": "DEP-E02",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "host": "H1",
+  "branch": "foundation/f0",
+  "baseSha": "d3348d8e11282b9f364cc59c765f8b93a499abdd",
+  "changeSha": "dbd6aa49421698df3310014dda50b8227e4a5dbf",
+  "changeTree": "71493c9fbe83205cc89f2b43e68cc1836807453c",
+  "headSha": "recorded at merge; no commit embeds its own SHA",
+  "prNumber": null,
+  "state": "WAITING",
+  "request": "E02 comment on PR #12 (2026-12-10T19:11:31Z); lead-approved combined registry and central dependency update.",
+  "registry": "16 literal E02 entries: off-chain/engine/src/{owner,transaction,mesh,witness,descriptor,time,blockfrost,recovery,owner-server,owner-page,signer}.ts and verification/E02/{E02-T02.test.mjs,fixtures.mjs,owner-browser.test.mjs,E02-P.test.mjs,E02-T03.test.mjs}. Nothing removed or reassigned; policy.mjs partition agrees for all 206 entries.",
+  "dependencies": "off-chain/engine/package.json: dependencies @meshsdk/core 2.0.1 and @meshsdk/core-cst 2.0.1 added beside @warppact/v1 1.0.0; devDependencies @types/node 22.20.8. Exports, scripts and metadata unchanged. All three were already resolved once at the hoisted root as scaffold pins (off-chain/package.json).",
+  "lock": "npm install --package-lock-only with Node 22.22.0/npm 10.9.4 and the existing .npmrc (ignore-scripts=true, engine-strict=true). 442 entries before and after; only the packages['off-chain/engine'] declaration changed; no version, resolved or integrity change; no entry added or removed.",
+  "digests": {
+    "packageLockBefore": "ead669a77b153ec525c14b599aeb0c36aea4a8e538bb22d7d07ea20611cef7bf",
+    "packageLockAfter": "f61b52833fce444c3bfaea838240edcdbcef0847c92aa6f4ce847eb462e51f1d",
+    "aikenLock": "8913d28251013ccbd2c62bfcfafd47ed53647135e23151b368971f72891ab05b (unchanged)",
+    "manifestBefore": "fff1844d1c17c7554490e4b8b0568e28d686d804db8426561b91e57d763ba1d9",
+    "manifestAfter": "77011d6b59232e8138d791bb6e6e80f2543b435372d4a65bbe9802633fc6d2d0",
+    "manifestNote": "Regenerated with node tools/ownership/artifacts.mjs --write; only the package-lock.json hash changed. V1 schema, ABI, fixtures and sources unchanged."
+  },
+  "tests": "Pre-commit: staged diff check, gitleaks (no leaks) and staged ownership (4 lead paths) PASSED. Clean detached checkout of changeSha, H1, Node 22.22.0/npm 10.9.4, Aiken 1.1.24+bacbeb3, just 1.46.0: npm ci PASSED with the lock unchanged; npm ls --all PASSED; engine resolves @meshsdk/core 2.0.1, core-cst 2.0.1, @types/node 22.20.8 (deduped); artifacts --check 30 hashes, manifest 77011d6b…; inventory 154; imports 19 (browser-entry boundary); V1 11/11; test-foundation 15/15; just build PASSED; E02-T01 consumer 11/11; esbuild platform=browser bundle of off-chain/engine/dist/browser.js PASSED; just test-off-chain 9 passed, 1 live test skipped (no devnet). Log SHA-256 1cd8d12e1f29b50be7c0453d25b19a05947c1869663506c6b801eff6cd023189 (operator-local). Strict devnet NOT_RUN: mandatory (package.json, package-lock.json, shared/v1 are strict trigger paths) but E01 holds the H1 window; requires a separately authorized window after PR #6 is decided, on the then-latest develop.",
+  "audit": "npm audit --package-lock-only after the change: 2 critical, 7 high, 9 moderate, the same 18 packages as the F0 inventory. Direct engine use of Mesh changes reachability: the engine runs inside the gateway/owner service, so @meshsdk/core -> @meshsdk/provider -> @utxorpc/sdk -> @connectrpc/connect-node -> undici (high: response decompression chain, @fastify/busboy multipart) moves from scaffold-only to a production dependency path. The vulnerable undici client is exercised only by the UTxORPC provider. Conditions for E02-T02 acceptance: no Mesh UTxORPC provider; Blockfrost/Yaci reads via Mesh's axios providers or Node global fetch (bundled undici, not the npm package); browser entry must not import @meshsdk/core or provider code and must pass the esbuild platform=browser bundle; E02 reports the Mesh modules actually imported. Recheck before G2 and release.",
+  "consumers": [
+    "E02 (T02 Mesh imports, new paths)",
+    "all executor branches: lock and manifest digests change, so every sync after merge must npm ci and artifacts --check"
+  ],
+  "syncRequirements": "After merge, each executor sync is a strict-trigger sync under D11 (package.json, package-lock.json, shared/v1/manifest-v1.json): npm ci, artifacts --check, ownership base/head, task test, just build and strict in an assigned window. Merging after PR #6 avoids an extra E01 strict run; E03 step 4 needs strict regardless.",
+  "nextAction": "Lead review of the PR. Strict on the latest develop in a separately authorized H1 window after PR #6 is decided; merge only with lead authorization, after PR #6."
 }
 ```
 
