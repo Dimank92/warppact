@@ -6,7 +6,10 @@
 //// planning/05-INTERFACES.md (owner=11.., delegate=22.., merchant=33..,
 //// seed body 44.. index 0). Policy hashes are synthetic.
 
+use aiken/builtin
 use aiken/crypto.{VerificationKeyHash}
+use aiken/interval.{Finite, Interval, IntervalBound}
+use aiken/primitive/bytearray
 use cardano/address.{Address, Script, VerificationKey}
 use cardano/assets.{Assets, PolicyId}
 use cardano/transaction.{
@@ -153,5 +156,143 @@ pub fn tx(
     outputs: outputs,
     mint: mint,
     extra_signatories: signers,
+  }
+}
+
+// ------------------------------------------------- continuing actions ---
+
+/// Mandate expiry used by the V1 fixtures (2026-12-13T00:00:00Z... in ms).
+pub const expiry = 1797163200000
+
+/// Validity window ending one hour before `expiry`, both bounds inclusive.
+pub const window_lo = 1797150000000
+
+pub const window_hi = 1797159600000
+
+pub fn range(lo: Int, hi: Int) -> Interval {
+  Interval {
+    lower_bound: IntervalBound { bound_type: Finite(lo), is_inclusive: True },
+    upper_bound: IntervalBound { bound_type: Finite(hi), is_inclusive: True },
+  }
+}
+
+/// Granted state of the V1 example: ceiling 25 ADA, cap 5 ADA, reserve 5 ADA.
+pub fn active(spent: Int) -> AccountDatum {
+  AccountDatum {
+    version: 1,
+    seq: 5,
+    reserve: 5 * ada,
+    ceiling: Some(25 * ada),
+    spent,
+    enabled: 1,
+    delegate: Some(delegate),
+    cap: 5 * ada,
+    merchant: Some(merchant()),
+    expiry_ms: expiry,
+  }
+}
+
+/// A continuing transaction of instance `h`: the account input (ref 0) with
+/// `value` lovelace and state `current`, one ADA-only key input of `signer`,
+/// the successor first, then `extra` outputs; signed by `signer` within the
+/// standard validity window.
+pub fn continuing(
+  h: PolicyId,
+  current: AccountDatum,
+  value: Int,
+  next: AccountDatum,
+  next_value: Int,
+  signer: VerificationKeyHash,
+  extra: List<Output>,
+) -> Transaction {
+  Transaction {
+    ..tx(
+      [
+        account_input(account_ref(0), h, value, current),
+        wallet_input(wallet_ref(0), signer, 20 * ada),
+      ],
+      [account_output(h, next_value, next), ..extra],
+      assets.zero,
+      [signer],
+    ),
+    validity_range: range(window_lo, window_hi),
+  }
+}
+
+// ------------------------------------------------------------ fuzzing ---
+// Minimal property-test generators over the compiler's PRNG protocol, so the
+// project needs no extra Aiken dependency (aiken.lock is manifest-pinned).
+
+/// One pseudo-random byte (0..255).
+pub fn byte() -> Fuzzer<Int> {
+  fn(prng) {
+    when prng is {
+      Seeded { seed, choices } -> {
+        let b = builtin.index_bytearray(seed, 0)
+        Some(
+          (
+            Seeded {
+              seed: crypto.blake2b_256(seed),
+              choices: bytearray.push(choices, b),
+            },
+            b,
+          ),
+        )
+      }
+      Replayed { cursor, choices } ->
+        if cursor >= 1 {
+          Some(
+            (
+              Replayed { cursor: cursor - 1, choices },
+              builtin.index_bytearray(choices, cursor - 1),
+            ),
+          )
+        } else {
+          None
+        }
+    }
+  }
+}
+
+pub fn map(f: Fuzzer<a>, g: fn(a) -> b) -> Fuzzer<b> {
+  fn(prng) {
+    when f(prng) is {
+      None -> None
+      Some((next, a)) -> Some((next, g(a)))
+    }
+  }
+}
+
+pub fn and_then(f: Fuzzer<a>, g: fn(a) -> Fuzzer<b>) -> Fuzzer<b> {
+  fn(prng) {
+    when f(prng) is {
+      None -> None
+      Some((next, a)) -> g(a)(next)
+    }
+  }
+}
+
+pub fn constant(a: a) -> Fuzzer<a> {
+  fn(prng) { Some((prng, a)) }
+}
+
+/// A uniform-ish integer in [lo, hi] (hi - lo < 2^32), from four bytes.
+pub fn int_between(lo: Int, hi: Int) -> Fuzzer<Int> {
+  let b0 <- and_then(byte())
+  let b1 <- and_then(byte())
+  let b2 <- and_then(byte())
+  let b3 <- map(byte())
+  let n = ( ( b0 * 256 + b1 ) * 256 + b2 ) * 256 + b3
+  lo + n % ( hi - lo + 1 )
+}
+
+/// A list of exactly `n` values.
+pub fn list_of(f: Fuzzer<a>, n: Int) -> Fuzzer<List<a>> {
+  if n <= 0 {
+    constant([])
+  } else {
+    let x <- and_then(f)
+    let xs <- map(list_of(f, n - 1))
+    [x, ..xs]
   }
 }
