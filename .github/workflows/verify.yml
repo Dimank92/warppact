@@ -1,0 +1,243 @@
+name: Verify
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+    inputs:
+      force_strict:
+        description: Force strict devnet run
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  WP_NODE_VERSION: '22.22.0'
+  WP_JUST_VERSION: '1.46.0'
+  WP_AIKEN_VERSION: 'v1.1.24'
+  WP_GITLEAKS_VERSION: '8.24.3'
+  WP_YACI_VERSION: '0.12.0'
+
+jobs:
+  classify:
+    name: classify
+    runs-on: ubuntu-latest
+    outputs:
+      strict_required: ${{ steps.d11.outputs.strict_required }}
+      strict_reason: ${{ steps.d11.outputs.strict_reason }}
+      tier: ${{ steps.d11.outputs.tier }}
+      docs_only: ${{ steps.d11.outputs.docs_only }}
+      owner: ${{ steps.d11.outputs.owner }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.WP_NODE_VERSION }}
+
+      - name: Classify D11 verification tier
+        id: d11
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          FORCE_STRICT: ${{ inputs.force_strict || 'false' }}
+          GITHUB_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          node .github/scripts/classify-ci.mjs
+
+  fast:
+    name: fast
+    needs: classify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Bind local branch name for PR ownership check
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          git checkout -B "$GITHUB_HEAD_REF" HEAD
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.WP_NODE_VERSION }}
+          cache: npm
+
+      - name: Install pinned just, Aiken and gitleaks
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/wp-bin"
+          curl -fsSL "https://github.com/casey/just/releases/download/${WP_JUST_VERSION}/just-${WP_JUST_VERSION}-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C "$HOME/.local/wp-bin" just
+          curl -fsSL "https://github.com/aiken-lang/aiken/releases/download/${WP_AIKEN_VERSION}/aiken-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C /tmp
+          find /tmp -maxdepth 3 -name aiken -type f -exec mv -f {} "$HOME/.local/wp-bin/aiken" \;
+          curl -fsSL "https://github.com/zricethezav/gitleaks/releases/download/v${WP_GITLEAKS_VERSION}/gitleaks_${WP_GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz -C "$HOME/.local/wp-bin" gitleaks
+          chmod +x "$HOME/.local/wp-bin/just" "$HOME/.local/wp-bin/aiken" "$HOME/.local/wp-bin/gitleaks"
+          echo "$HOME/.local/wp-bin" >> "$GITHUB_PATH"
+
+      - name: Verify pinned toolchain
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v${WP_NODE_VERSION}"
+          just --version
+          aiken --version
+          gitleaks version
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Trusted base ownership and inventory checks
+        run: |
+          set -euo pipefail
+          node .github/scripts/ci-ownership.mjs
+
+      - name: Gitleaks secret scan
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            gitleaks git --no-banner --redact --log-opts="origin/${{ github.base_ref }}..HEAD" .
+          else
+            gitleaks git --no-banner --redact --log-opts="-n 20" .
+          fi
+
+      - name: Import boundary and V1 artifact digest checks
+        run: |
+          set -euo pipefail
+          node tools/ownership/imports.mjs
+          node tools/ownership/artifacts.mjs --check
+
+      - name: V1 conformance and foundation tests
+        run: |
+          set -euo pipefail
+          node --test shared/v1/tests/contract.test.mjs tools/ownership/check.test.mjs tools/ownership/operator.test.mjs
+
+      - name: Build all components and packages
+        run: just build
+
+      - name: Run Aiken unit tests
+        run: just test-on-chain
+
+      - name: Run off-chain unit tests
+        run: just test-off-chain
+
+      - name: Run verification suites
+        run: node .github/scripts/run-verifications.mjs
+
+      - name: Verify clean repository diff and write summary
+        env:
+          CI_TIER: ${{ needs.classify.outputs.tier }}
+          CI_STRICT_REQUIRED: ${{ needs.classify.outputs.strict_required }}
+          CI_STRICT_REASON: ${{ needs.classify.outputs.strict_reason }}
+          CI_OWNER: ${{ needs.classify.outputs.owner }}
+        run: |
+          set -euo pipefail
+          git diff --exit-code
+          mkdir -p /tmp/ci-fast
+          node -e "const fs=require('node:fs');fs.writeFileSync('/tmp/ci-fast/report.json',JSON.stringify({tier:process.env.CI_TIER,strictRequired:process.env.CI_STRICT_REQUIRED==='true',strictReason:process.env.CI_STRICT_REASON,owner:process.env.CI_OWNER},null,2)+'\n');"
+          if [ -f blueprint/plutus.json ]; then cp blueprint/plutus.json /tmp/ci-fast/plutus.json; fi
+
+      - name: Upload fast verification artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-fast-report
+          path: |
+            /tmp/ci-fast/
+          if-no-files-found: ignore
+
+  strict:
+    name: strict
+    needs: [classify, fast]
+    if: ${{ always() && needs.classify.result == 'success' && needs.fast.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip strict devnet with explicit D11 NOT_RUN reason
+        if: ${{ needs.classify.outputs.strict_required != 'true' }}
+        env:
+          CI_TIER: ${{ needs.classify.outputs.tier }}
+          CI_STRICT_REASON: ${{ needs.classify.outputs.strict_reason }}
+        run: |
+          set -euo pipefail
+          echo "strict devnet NOT_RUN: $CI_STRICT_REASON"
+          mkdir -p /tmp/ci-strict
+          node -e "const fs=require('node:fs');fs.writeFileSync('/tmp/ci-strict/report.json',JSON.stringify({status:'NOT_RUN',tier:process.env.CI_TIER,reason:process.env.CI_STRICT_REASON},null,2)+'\n');"
+          {
+            echo "## Strict Devnet Gate: NOT_RUN"
+            echo ""
+            echo "- Tier: $CI_TIER"
+            echo "- Reason: $CI_STRICT_REASON"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout repository for strict gate
+        if: ${{ needs.classify.outputs.strict_required == 'true' }}
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js for strict gate
+        if: ${{ needs.classify.outputs.strict_required == 'true' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.WP_NODE_VERSION }}
+          cache: npm
+
+      - name: Install pinned just, Aiken and Yaci DevKit
+        if: ${{ needs.classify.outputs.strict_required == 'true' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/wp-bin"
+          curl -fsSL "https://github.com/casey/just/releases/download/${WP_JUST_VERSION}/just-${WP_JUST_VERSION}-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C "$HOME/.local/wp-bin" just
+          curl -fsSL "https://github.com/aiken-lang/aiken/releases/download/${WP_AIKEN_VERSION}/aiken-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C /tmp
+          find /tmp -maxdepth 3 -name aiken -type f -exec mv -f {} "$HOME/.local/wp-bin/aiken" \;
+          chmod +x "$HOME/.local/wp-bin/just" "$HOME/.local/wp-bin/aiken"
+          echo "$HOME/.local/wp-bin" >> "$GITHUB_PATH"
+          npm install --global "@bloxbean/yaci-devkit@${WP_YACI_VERSION}"
+
+      - name: Install workspace dependencies for strict gate
+        if: ${{ needs.classify.outputs.strict_required == 'true' }}
+        run: npm ci
+
+      - name: Run consecutive strict build and devnet acceptance (D11)
+        if: ${{ needs.classify.outputs.strict_required == 'true' }}
+        env:
+          CI_TIER: ${{ needs.classify.outputs.tier }}
+          CI_STRICT_REASON: ${{ needs.classify.outputs.strict_reason }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ci-strict
+          just build
+          CARDANO_INIT_REQUIRE_DEVNET=1 just test | tee /tmp/ci-strict/strict.log
+          git diff --exit-code
+          node -e "const fs=require('node:fs');fs.writeFileSync('/tmp/ci-strict/report.json',JSON.stringify({status:'PASSED',tier:process.env.CI_TIER,reason:process.env.CI_STRICT_REASON},null,2)+'\n');"
+          {
+            echo "## Strict Devnet Gate: PASSED"
+            echo ""
+            echo "- Reason: $CI_STRICT_REASON"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload strict verification artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-strict-report
+          path: |
+            /tmp/ci-strict/
+            devnet/.yaci-devnet.log
+          if-no-files-found: ignore
