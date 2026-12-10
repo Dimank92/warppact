@@ -118,6 +118,7 @@
     "planning/evidence/F0-checkpoint-1.md": "lead",
     "planning/evidence/F0-checkpoint-2.md": "lead",
     "planning/evidence/F0-checkpoint-3.md": "lead",
+    "planning/evidence/F0-rollback-fixture.md": "lead",
     "planning/execution/E01-SMART-ACCOUNTS.md": "lead",
     "planning/execution/E02-WALLET-ENGINE.md": "lead",
     "planning/execution/E03-X402-COMMERCE.md": "lead",

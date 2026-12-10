@@ -46,7 +46,15 @@ export function createCommerceFixture(mode:string,scenario:Scenario='active'):Co
 export function createGatewayFixture(mode:string,scenario:Scenario='active'):GatewayPort {
   fixtureOnly(mode);const wallet=createWalletFixture(mode,scenario);const attempts=new Map<string,string>();
   const ready=(id:string)=>{idCheck(id);if(scenario==='unavailable')throw new ContractError('PROVIDER_UNAVAILABLE','Fixture provider unavailable');};
-  const getOperation=(id:string,operationId:string)=>{ready(id);if(operationId!==opId)throw new ContractError('NOT_FOUND','Unknown fixture operation');return copy(scenario==='timeout'?{...operation,phase:'reconciliation_required' as const,delivery:'waiting' as const,error:new ContractError('RECONCILE_REQUIRED','Fixture acknowledgement lost',opId).toJSON()}:operation);};
+  const getOperation=(id:string,operationId:string)=>{
+    ready(id);if(operationId!==opId)throw new ContractError('NOT_FOUND','Unknown fixture operation');
+    const result=copy(operation);
+    if(scenario==='timeout'||scenario==='rollback'){
+      result.phase='reconciliation_required';result.delivery=scenario==='rollback'?'disputed':'waiting';
+      result.error=new ContractError('RECONCILE_REQUIRED',scenario==='rollback'?'Fixture inclusion rolled back':'Fixture acknowledgement lost',opId).toJSON();
+    }
+    return result;
+  };
   return {
     async getAccount(id){return wallet.read(id);},
     async getPermissions(id){ready(id);return {policy:(await wallet.read(id)).policy,allowedKinds:['revoked','expired'].includes(scenario)?[]:['direct','x402']};},

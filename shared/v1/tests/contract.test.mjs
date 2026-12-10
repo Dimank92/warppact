@@ -13,6 +13,8 @@ test('canonical account fixtures and exact integer boundaries', () => {
   for (const x of ['01','-1','1.1','1e3','9223372036854775808',1]) assert.throws(()=>v.parseQuantity(x));
   assert.equal(v.schemas.account.parse(f.account).spendable, '25000000');
   assert.equal(v.schemas.account.parse(f.afterPay).spendable, '22000000');
+  const published=JSON.parse(readFileSync('shared/v1/fixtures/cases-v1.json','utf8'));
+  assert.deepEqual(published.account,f.account);assert.deepEqual(published.afterPay,f.afterPay);
   assert.throws(()=>v.schemas.account.parse({...f.account,principal:100000000}));
   assert.throws(()=>v.schemas.account.parse({...f.account,unknown:true}));
   assert.throws(()=>v.schemas.account.parse({...f.account,spendable:'26000000'}));
@@ -104,4 +106,14 @@ test('every spending action is closed and live prerequisites validate identities
  await assert.rejects(v.openLive(config));
  const hash='aa'.repeat(32);const valid={...config,manifest:{network:'preprod',genesisHash:hash},fundedInput:f.seedRef,provider:{network:'preprod',genesisHash:hash,async health(){throw new Error('unavailable');}}};
  await assert.rejects(v.openLive(valid),{code:'PROVIDER_UNAVAILABLE'});
+});
+
+test('rollback after delivery reopens operation reconciliation and retains disputed bytes',async()=>{
+ const gateway=f.createFixtureClient(f.createGatewayFixture('fixture','rollback'));
+ const op=await gateway.getOperation(f.accountId,f.opId);
+ assert.equal(op.phase,'reconciliation_required');assert.equal(op.error.code,'RECONCILE_REQUIRED');
+ assert.equal(op.delivery,'disputed');assert.equal(op.txId,f.receipt.txId);
+ assert.deepEqual(JSON.parse(readFileSync('shared/v1/fixtures/cases-v1.json','utf8')).rejections.rollbackOperation,op);
+ const r=await gateway.getReceipt(f.accountId,f.opId);
+ assert.equal(r.delivery,'disputed');assert.deepEqual(r.resource,f.receipt.resource);
 });
