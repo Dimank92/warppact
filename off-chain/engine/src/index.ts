@@ -6,6 +6,9 @@ import {paymentPreview} from './payment.js';
 export type {WalletPort,OwnerPort,ProviderPort} from '@warppact/v1';
 export {decodeDatum} from './codec.js';
 export {decodeAccount} from './account.js';
+export {accountTransition,accountDatum} from './transaction.js';
+export {validityWindow} from './time.js';
+export type {EraProfile,ValidityWindow} from './time.js';
 export type {AccountProvider,AccountSnapshot,AccountOutput} from './provider.js';
 export function inject(wallet:WalletPort):WalletPort {return wallet;}
 export type DelegateSigner=Pick<WalletPort,'authorizePay'>;
