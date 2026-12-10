@@ -288,18 +288,17 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "step1": "PASSED (PR #7 merged as b3f4eadc720e8f39fe4d129fa8abade144118e3e)",
     "step2": "PASSED (PR #12 merged as d3348d8e11282b9f364cc59c765f8b93a499abdd)",
     "step3": "PASSED (PR #6 merged as 09f7921f158d9d829a9080aa7f7b79695523c7d2; merged tree = strict-tested head tree)",
-    "step4": "WAITING: E03 synchronizes and repeats strict for PR #10 after PR #13 is decided",
+    "step4": "RELEASED 2026-12-11 after PR #15: E03 syncs develop 83a9f5d (npm ci), runs Sync checks and strict on its final head for PR #10, then requests review. Currently paused: E03 Codex usage limit.",
     "dep-e02": "PASSED (PR #13 merged as e8f133ac3f3b2c6f8e078ed11aa1e432335e3f7d)",
-    "registry-e06-e07": "READY_FOR_REVIEW: lead registry batch, to merge before E03 (PR #10) and E07 (PR #14) are released for strict",
-    "pr11": "MERGED OUTSIDE QUEUE as a0b3621 (see INCIDENT-PR11-MERGE); develop inventory red until PR #15 merges"
+    "registry-e06-e07": "PASSED (PR #15 merged as 83a9f5d051ffb36ec1f4396452da42eb0fd3f143)",
+    "pr11": "PASSED: intentional merge confirmed; E06-T01 operator-accepted"
   },
   "pr6Review": "Lead review of PR #6 head 1d105373bccfbae69ddab431fcd3503084abf7e3 (strict PASSED on base b3fd69b, log SHA-256 ded0a77f7c7e8d22e0f843cd08c96de8e7f768fe7523d584d390833632ecfe85, operator-local): no correctness or security defect. Not accepted: the head lacks the current develop and the synced tree will differ, so D11 identical-tree reuse does not apply; one strict run on the synced head is required before merge. Low/nit carried to E01-T02: vacuous handler_rejects_bad_mint_redeemer case, testkit guard should also cover validators/account.ak. Spec note for E06/E02: the account script address must never be shown as a plain deposit address. G1 and live WarpPact transactions are NOT claimed.",
   "pr10Status": "Draft. Strict at 42e6763 FAILED at literal inventory (log SHA-256 4fce3c780c76a8662378bc36f7230d64e3f9eea25b53e821b4ab09bb9a871995); devnet phase NOT_RUN. Requires step 2, sync and a fresh strict run at step 4.",
   "queuedAfterPr6": [
-    "PR #15 lead E06/E07 registry (restores green develop)",
-    "E03 PR #10: sync, strict",
-    "E07 PR #14 (CI0): corrections C1-C6, sync, strict",
-    "E06-T01 acceptance review of merged a0b3621"
+    "Lead WRITERS-ALLOWLIST PR",
+    "E03 PR #10: sync, strict (paused by usage limit)",
+    "E07 PR #14 (CI0): corrected candidate, sync, strict, live Actions"
   ],
   "revisedOrder": "Lead-approved after step 3: PR #13 (DEP-E02) strict and merge before E03 PR #10; PR #11 remains queued for separate latest-base revalidation."
 }
@@ -388,17 +387,22 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "branch": "foundation/f0",
   "baseSha": "a0b3621d8cf2b26fd9a2923c2a3428bfac3407e7",
   "changeSha": "532325287cc9fd012db8031b065d9fd394f49cd6",
-  "headSha": "recorded at merge; no commit embeds its own SHA",
+  "headSha": "6975876b9d51a1a4002f500cde8c49d3d9782fe9",
   "prNumber": 15,
-  "state": "READY_FOR_REVIEW",
-  "mergedSha": null,
+  "state": "PASSED",
+  "mergedSha": "83a9f5d051ffb36ec1f4396452da42eb0fd3f143",
   "change": "23 literal entries. E06 (PR #11 head be7ad96): off-chain/web/index.html, off-chain/web/src/{activity,app,main,owner,policy,routes,ui}.ts, off-chain/web/src/styles.css, off-chain/web/tests/fixture-entry.ts, verification/E06/E06-T01.test.mjs. E07 (PR #14 head 022de8c): .github/scripts/{ci-ownership,classify-ci,run-verifications}.mjs, .github/workflows/verify.yml, release/frontend.mjs, verification/E07/E07-T01.test.mjs; explicitly requested future paths verification/E07/{E07-T02,E07-D,E07-Q,E07-T03,E07-R}.test.mjs and release/preprod/manifest-v1.json. Nothing removed or reassigned; partition agrees for all 229 entries.",
   "tests": "D11 Commit tier on H1, Node 22.22.0/npm 10.9.4, at changeSha: diff check, staged gitleaks, staged ownership (lead), inventory 163, V1 11/11, test-foundation 15/15, imports 19, artifacts 30 (manifest 77011d6b…) PASSED. Real check.mjs --inventory with this registry on PR #11 head be7ad96 and PR #14 head 022de8c: PASSED (160 paths each). Log SHA-256 5559df38ab151eeb63bf39147eac79aa8cf9ba9f062045e37598d350f7047be3. Strict NOT_RUN: no gate and no strict trigger path.",
   "consumers": [
     "E06 (PR #11)",
     "E07 (PR #14)"
   ],
-  "nextAction": "Lead merge authorization (restores green develop after the out-of-queue PR #11 merge); then release E03 and E07 for sync and strict."
+  "nextAction": "Done.",
+  "headTree": "8ac8255e53f87ffa8e715db876fb387df9c4aa12",
+  "mergedTree": "8ac8255e53f87ffa8e715db876fb387df9c4aa12",
+  "mergedAtUTC": "2026-12-10T19:37:16Z",
+  "syncEvidence": "Synced with develop a0b3621 (merge 4bf504d). Clean checkout of the head, H1, Node 22.22.0/npm 10.9.4: ownership base/head 2 lead paths, npm ci, inventory 174, imports 26, artifacts 30 (manifest 77011d6b…), V1 11/11, test-foundation 15/15, just build, E02-T01 11/11, off-chain unit 9+1 skipped PASSED (log SHA-256 4d1af6aff5de5b8a3c59d2f5feb008cac530d4a81e0d9e8c844fcd127e338c85). Strict NOT_RUN: no strict trigger path.",
+  "mergeEvidence": "Merged by integral-830 on technical lead authorization through the SETUP section 4 queue; merge parents a0b3621 and the head; merged tree equals the head tree. Post-merge develop 83a9f5d inventory PASSED (174 paths): develop green again."
 }
 ```
 
@@ -411,8 +415,9 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "state": "WAITING",
   "gate": "CI0 NOT PASSED",
   "review": "Changes requested 2026-12-10T19:29:40Z. Blocking: C1 trusted-base execution of CI scripts and inventory; C2 remove WP_SKIP_INVENTORY bypass; C3 authenticated writer identity (head repo + branch against a lead-owned trusted allowlist); C4 single aggregate required check robust to skipped/cancelled jobs; C5 actions pinned to full commit SHAs; C6 checksum-verified tool downloads. Medium C7 classifier missing E04-T01 (G3) and title reliance. Low C8 off-chain install freshness, C9 strict log capture/hash. Fork handling (pull_request, contents: read, no secrets) accepted.",
-  "openDecision": "C3 needs a lead-owned trusted writer allowlist (proposed tools/ownership/writers.json); awaiting technical lead approval of the file and the writer mapping.",
-  "acceptance": "Corrections with regressions on feat/e07-verification-release; sync after lead registry PR; no inventory bypass; consecutive strict on the final head (approved isolated WSL2 Linux x64 with recorded pinned toolchain); live Actions run of corrected verify.yml; lead merge."
+  "openDecision": "Resolved: writer allowlist approved and published as tools/ownership/writers.json (WRITERS-ALLOWLIST).",
+  "acceptance": "Corrections with regressions on feat/e07-verification-release; sync after lead registry PR; no inventory bypass; consecutive strict on the final head (approved isolated WSL2 Linux x64 with recorded pinned toolchain); live Actions run of corrected verify.yml; lead merge.",
+  "nextAction": "E07 (operator-run) pushes a corrected candidate; lead verifies C1-C9 resolution, latest-base strict evidence and required GitHub Actions checks, reusing adequately recorded operator evidence. CI0 is not PASSED until then."
 }
 ```
 
@@ -421,11 +426,71 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "id": "INCIDENT-PR11-MERGE",
   "revision": "WP-PLAN-R2",
   "owner": "lead",
-  "state": "BLOCKED",
+  "state": "PASSED",
   "observed": "PR #11 (E06-T01, head be7ad96b6234285d1fdc1e4229cb884847290414) merged into develop as a0b3621d8cf2b26fd9a2923c2a3428bfac3407e7 at 2026-12-10T19:32:12Z by account integral-830, 20 s after the PR #13 merge, outside the lead-session SETUP section 4 queue and ahead of the approved order (registry batch first; PR #11 queued for separate latest-base revalidation). The PR had no review and no recorded latest-base evidence; its 11 new paths were unregistered.",
   "impact": "develop a0b3621 fails node tools/ownership/check.mjs --inventory (first missing path off-chain/web/index.html), so just test-foundation, just test and strict fail on develop. No strict trigger path in the PR's diff. Dependent merges are held until develop is green.",
   "remediation": "PR #15 (REGISTRY-E06-E07) registers the 11 E06 paths. foundation/f0 merged develop a0b3621; integrated checks recorded on PR #15. E06-T01 is NOT accepted: lead review and acceptance evidence on the merged result remain outstanding; E06-T02 stays held.",
-  "nextAction": "Technical lead confirms whether the merge was intentional; lead merge authorization for PR #15 to restore green develop; then an E06-T01 acceptance review against the merged result."
+  "nextAction": "Closed.",
+  "resolution": "Technical lead confirmed the PR #11 merge was intentional. Red develop inventory resolved by PR #15 (83a9f5d). E06-T01 handoff recorded as operator-accepted (entry E06-T01)."
+}
+```
+
+```json
+{
+  "id": "E06-T01",
+  "revision": "WP-PLAN-R2",
+  "owner": "E06",
+  "host": "H3",
+  "branch": "feat/e06-web-wallet",
+  "writer": "Dimank92 fork (Dimank92/warppact), authorized in tools/ownership/writers.json",
+  "requirements": [
+    "P0-09"
+  ],
+  "baseSha": "ea6594f64e8b12813e8c7dc87a4433cec1e95b31",
+  "headSha": "be7ad96b6234285d1fdc1e4229cb884847290414",
+  "prNumber": 11,
+  "state": "PASSED",
+  "acceptance": "OPERATOR-ACCEPTED: the technical lead accepted E06-T01 on the operator's verification. Not independently verified by the lead session; no independent H1 browser verification is claimed.",
+  "mergedSha": "a0b3621d8cf2b26fd9a2923c2a3428bfac3407e7",
+  "mergedAtUTC": "2026-12-10T19:32:12Z",
+  "operatorEvidence": "From planning/progress/E06.md, H3 Windows 10 / Git Bash, Node 22.22.0, npm 10.9.4, Playwright 1.58.2 with Chromium 145.0.7632.6 (build 1208), gitleaks 8.24.3, at local commit ab8fd47 on base ea6594f, Commit tier: diff check, staged gitleaks, staged ownership (12 E06 paths), V1 11/11, E06-T01 21/21 zero skipped (fixture mode, loopback 127.0.0.1:8561), web tsc build, imports 22 PASSED; inventory FAILED pending registry (resolved by PR #15); just build and strict NOT_RUN (no strict trigger path; G7 runs strict).",
+  "leadObservations": "Merged result checked on H1 within PR #15: inventory 174, imports 26, artifacts 30, test-foundation 15/15 and just build PASSED. verification/E06/E06-T01.test.mjs could not run on H1 (Playwright chromium_headless_shell-1208 not installed; no Playwright install on H1 by lead decision), so no H1 verdict on its 21 cases. The merge preceded the registry batch and had no pre-merge latest-base run on the PR #13 lock change.",
+  "limitations": "Fixture mode only; production entry fails closed with PROVIDER_UNAVAILABLE. /accounts/new and /connect-agent are not available until E06-T02. No wallet key, provider or public chain used. Live adapters replace fixtures at G7 (E06-T03). Browser evidence is operator-host only.",
+  "consumers": [
+    "E06-T02"
+  ],
+  "nextAction": "E06-T02 released by the verified merged handoff; E06 syncs develop (npm ci required by the PR #13 lock change)."
+}
+```
+
+```json
+{
+  "id": "WRITERS-ALLOWLIST",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "host": "H1",
+  "branch": "foundation/f0",
+  "changeSha": "7fabd17a710201de7d0e2264ff0fa7d4fe9638aa",
+  "prNumber": null,
+  "state": "READY_FOR_REVIEW",
+  "decision": "Technical lead approved (2026-12-11) a lead-owned tools/ownership/writers.json allowlisting the Dimank92 fork for feat/e06-web-wallet (E06) and feat/e07-verification-release (E07) only, with trusted repository identity checks.",
+  "content": "Canonical Zerovant-Labs/warppact id 1491254893; fork Dimank92/warppact id 1491726115, parentId 1491254893, owner Dimank92 id 204583967; branches feat/e06-web-wallet -> E06, feat/e07-verification-release -> E07. Registered as lead (230 entries, partition agrees); usage documented in tools/ownership/README.md.",
+  "tests": "D11 Commit tier on H1 at changeSha: diff check, staged gitleaks, staged ownership (3 lead paths), inventory 175, V1 11/11, test-foundation 15/15, imports 26, artifacts 30 PASSED (log SHA-256 ceade8f6f66a3aecda8376292644278a7661424fe9f980f932a30927954a0dae). Strict NOT_RUN: no strict trigger path.",
+  "consumers": [
+    "E07 CI0 finding C3 (trusted-base writer identity)"
+  ],
+  "nextAction": "Lead merge authorization; E07 consumes it from the trusted base in the corrected CI0 candidate."
+}
+```
+
+```json
+{
+  "id": "EXECUTOR-PAUSE-2026-12-11",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "BLOCKED",
+  "detail": "E02 (H1, feat/e02-wallet-engine, E02-T02) and E03 (H2, feat/e03-x402-commerce, PR #10 step 4) have temporarily reached their Codex usage limits. Their worktrees, branches and progress files are preserved unchanged; no other writer is assigned and the lead does not take over their implementations.",
+  "nextAction": "Resume each from its committed progress when capacity returns, per the AGENTS resume protocol."
 }
 ```
 
