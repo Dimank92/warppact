@@ -242,6 +242,7 @@
     "tools/ownership/operator.test.mjs": "lead",
     "tools/ownership/policy.mjs": "lead",
     "tools/ownership/registry.json": "lead",
+    "tools/ownership/writers.json": "lead",
     "tsconfig.base.json": "lead",
     "verification/E01/E01-T01.test.mjs": "E01",
     "verification/E01/E01-T02.test.mjs": "E01",
