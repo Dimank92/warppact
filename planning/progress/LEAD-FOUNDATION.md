@@ -1,6 +1,6 @@
 # LEAD-FOUNDATION • WP-PLAN-R2 • H1
 
-State: IN_PROGRESS. Branch foundation/f0. G0 root and current local head: 17559462a85b7fcbdba5f9c8489b6e06626edd64. No foundation commit pushed yet.
+State: IN_PROGRESS. Branch foundation/f0. G0 scaffold root: 17559462a85b7fcbdba5f9c8489b6e06626edd64. Latest remotely verified head: 1595292a79fffa1d202e98095d75656dfbb08cb0. Checkpoints 1 and 2 are pushed; checkpoint 3 is locally verified and awaiting its scoped publication, then exact-head acceptance/PR. The latest resume action is at the end of this journal. Earlier next-action paragraphs are historical.
 
 Plan source: /Users/integral0830/projects/warp-pact (read-only). Full 33-document digest: 2c0c5d20782cd69f7209be88267e94fd3095275dcf6d8d26181be41de0af447b. Core fingerprint matches planning checkpoint: e345f3f66a8fce37927f8f6c62d557c75b4ed81ccdf40b31aff99d9a71707b3e.
 
@@ -24,3 +24,7 @@ Independent review reproduced a clean-build failure: ignore-scripts suppresses n
 Checkpoint 1 complete locally: strict exit 0; 7 Aiken checks, 10/10 actual devnet off-chain tests, live sample lifecycle. Evidence planning/evidence/F0-checkpoint-1.md. Commit/push follows this record; obtain its SHA from history on resume. Next unfinished checkpoint: V1 consumer contracts.
 
 Checkpoint 1 pushed and remote SHA verified: bcebea47b67815e831feddb4f1ff1526091c91ad. Checkpoint 2 complete locally: 10 V1 tests, independent five-consumer compilation/execution, Mesh-decoded ABI, isolated Chrome desktop/mobile view and independent review. Evidence planning/evidence/F0-checkpoint-2.md. Next unfinished checkpoint: operator controls and workspace skeletons; then clean-checkout acceptance and foundation PR.
+
+Checkpoint 2 pushed and remote SHA verified: 1595292a79fffa1d202e98095d75656dfbb08cb0. Checkpoint 3 complete locally: 14/14 tests, all package builds, inventory/import/artifact checks. Root lock was corrected by resolving manifests in an empty temporary workspace; all registry packages now have integrity, replacing earlier incomplete installed-tree metadata. Exact digests in planning/evidence/F0-checkpoint-3.md.
+
+Next: scoped checkpoint 3 scan/commit/immediate push; verify remote tip, clone the proposed head into /private/tmp with explicitly pinned Node22/npm10, run the full F0 exit checks and retain exact-head log. Then open the same foundation PR into develop (or resume it if created during a previous interrupted attempt). Do not merge, create feature refs or launch E01–E07. Final exact-head acceptance evidence belongs in the PR; lead records actual F0 merge SHA in the subsequent reviewed ledger increment.

@@ -19,7 +19,9 @@
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
-    "test:contract": "node --test shared/v1/tests/contract.test.mjs"
+    "test:contract": "node --test shared/v1/tests/contract.test.mjs",
+    "build:packages": "npm run build --workspace @warppact/engine --workspace @warppact/commerce --workspace @warppact/gateway --workspace @warppact/sdk --workspace @warppact/web",
+    "test:ownership": "node --test tools/ownership/check.test.mjs"
   },
   "devDependencies": {
     "typescript": "5.9.3",

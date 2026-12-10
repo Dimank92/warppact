@@ -15,6 +15,7 @@
   },
   "scripts": {
     "build": "tsc -p .",
-    "test": "cd ../.. && node --test shared/v1/tests/contract.test.mjs"
+    "test": "cd ../.. && node --test shared/v1/tests/contract.test.mjs",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   }
 }
