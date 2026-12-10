@@ -6,7 +6,7 @@ Approved planning source was read-only /Users/integral0830/projects/warp-pact: 3
 
 Origin https://github.com/Zerovant-Labs/warppact.git, public from 2026-12-10T12:11:06Z. Only root scaffold preceded foundation. At entry main and develop both equalled 17559462a85b7fcbdba5f9c8489b6e06626edd64. G0 technical evidence is verified; human eligibility/registrations/organizer guidance and kickoff receipt are lead-held external evidence, not independently adjudicated here.
 
-F0_SHA is absent until the lead accepts and merges the final foundation PR. A branch push is not a passed F0 gate. CI0 and G1–G9 are NOT_STARTED, waiting for their producers in plan 07. All seven feature origins remain uncreated/unreleased; initial remote tips must be recorded as exactly equal to F0_SHA before launch.
+F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, verified on that exact commit and accepted by the technical lead. CI0 and G1–G9 are NOT_STARTED, waiting for their producers in plan 07. The seven feature origins are not yet recorded here; each initial remote tip must be exactly F0_SHA, with receipts recorded in a subsequent reviewed lead change before writers launch.
 
 ## Recorded gate entries
 
@@ -37,19 +37,31 @@ F0_SHA is absent until the lead accepts and merges the final foundation PR. A br
 ```json
 {
   "id": "LEAD-FOUNDATION",
+  "gate": "F0",
   "revision": "WP-PLAN-R2",
-  "owner": "Codex foundation writer assigned by technical lead",
+  "owner": "Codex foundation writer assigned by technical lead; accepted by technical lead",
   "host": "H1",
   "branch": "foundation/f0",
   "baseSha": "17559462a85b7fcbdba5f9c8489b6e06626edd64",
-  "headSha": "8bc1b32ce9d9913d3adfd87e6526022cd76fb638",
-  "prNumber": null,
-  "state": "IN_PROGRESS",
-  "mergedSha": null,
+  "headSha": "f60325bb7e3e5316c652ca7f1cfffb621d041b8d",
+  "prNumber": 1,
+  "state": "PASSED",
+  "mergedSha": "7ede4872c89e1e12b5603587e29e62d782718950",
+  "mergedAtUTC": "2026-12-10T13:36:22Z",
   "artifactVersion": "V1 1.0.0",
   "sha256": "fff1844d1c17c7554490e4b8b0568e28d686d804db8426561b91e57d763ba1d9",
-  "evidencePath": "planning/evidence/F0-checkpoint-3.md",
-  "tests": "All three checkpoints passed/pushed, and clean-checkout strict acceptance passed at this recorded prior head. A reviewed rollback fixture correction passes 15 local tests; its revised exact-head acceptance remains required. Exact proposed head and final results belong in foundation PR.",
+  "artifactSha256": {
+    "package-lock.json": "ead669a77b153ec525c14b599aeb0c36aea4a8e538bb22d7d07ea20611cef7bf",
+    "on-chain/aiken.lock": "8913d28251013ccbd2c62bfcfafd47ed53647135e23151b368971f72891ab05b",
+    "shared/v1/manifest-v1.json": "fff1844d1c17c7554490e4b8b0568e28d686d804db8426561b91e57d763ba1d9",
+    "shared/v1/fixtures/abi-v1.json": "ca7c590adb5d2967622dbd60ac6c7222bf3838daff2a5f6a204035e17b5a60e0",
+    "shared/v1/fixtures/cases-v1.json": "37c5a774265841d3c3b2176c7c451c8d647960bf1baa13864c9754a8d6d063e9"
+  },
+  "evidencePath": "planning/integration-ledger.md",
+  "tests": "Independent verification, fresh GitHub clone detached at mergedSha, empty npm cache, Node 22.22.0/npm 10.9.4, 2026-12-10T16:50:34Z–16:57:58Z: npm ci, contract tests 11/11, just build, CARDANO_INIT_REQUIRE_DEVNET=1 just test (7 Aiken checks, 15 foundation tests, devnet smoke, off-chain 10/10 live with 0 skipped), git diff --exit-code and clean status all exit 0. Operator-local log SHA-256 f8480c1dbab6d8cb1e3fcdb302efbbe09eddb8fcc3acb0fa5039b26bb7ff99ee. Also verified: single root G0; merge parents are G0 and headSha with identical trees; five artifact digests equal PR #1; 30 manifest entries; 33 imported-file hashes; scaffold instructions byte-identical; 442 lock records; 122-path ownership diff; gitleaks history clean. Human eligibility, registration and kickoff receipts remain lead-held and were not adjudicated.",
+  "review": "PR #1 has no recorded GitHub review or status check. Technical lead accepted F0 in the 2026-12-10 verification session.",
+  "dependencyAudit": "OPEN: npm audit 2 critical, 7 high, 9 moderate (18 packages), reproduced 2026-12-10. No version changed and nothing forced. Lead accepted the F0-state disposition in planning/decisions/F0-dependencies.md. No product source imports x402, MCP, undici or hono. That disposition does not name esbuild (used for bundling only, no dev server) or @hono/node-server (MCP SDK HTTP dependency). Conditions: E03 must bound remote payment terms before x402/zod parses them, or obtain a lead-reviewed upgrade; E03, E05, E07 and release must recheck before live use.",
+  "ci0": "NOT_STARTED (producer E07-T01); local strict gate applies.",
   "consumers": [
     "E01",
     "E02",
@@ -60,7 +72,7 @@ F0_SHA is absent until the lead accepts and merges the final foundation PR. A br
     "E07"
   ],
   "deadlineUTC": "2026-12-10T17:00:00Z",
-  "nextAction": "Publish checkpoint 3, test clean proposed head, open PR to develop. Lead reviews/merges and records actual F0_SHA and artifact hashes in a subsequent reviewed increment."
+  "nextAction": "Merge this record after lead authorization, create the seven refs at F0_SHA, then record their receipts in a reviewed lead change before releasing writers."
 }
 ```
 
