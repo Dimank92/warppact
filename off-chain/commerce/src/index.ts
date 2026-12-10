@@ -1,6 +1,9 @@
 import type {WalletPort,CommercePort,LiveConfig} from '@warppact/v1';
 import {openLive,ContractError} from '@warppact/v1';
 export type {WalletPort,CommercePort} from '@warppact/v1';
+export {parsePaymentRequired,inspectSupport} from './profile.js';
+export {createQuote,validateQuote} from './quote.js';
+export {buildPaymentPayload,preparePurchase} from './client.js';
 export function inject(wallet:WalletPort,commerce:CommercePort):{wallet:WalletPort;commerce:CommercePort} {return {wallet,commerce};}
 export async function startLive(config:LiveConfig):Promise<never> {
  await openLive(config);throw new ContractError('PROVIDER_UNAVAILABLE','E03 implementation is not yet available');
