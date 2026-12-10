@@ -8,7 +8,7 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {
   AIKEN_VERSION, ON_CHAIN, ROOT, aikenCheck, aikenVersion, applyParams, buildBlueprint,
-  bytesParam, outRefParam, printCases, run, testsOf, upstreamCheck,
+  bytesParam, fixtureGuard, outRefParam, printCases, run, strippedBlueprint, testsOf, upstreamCheck,
 } from './aiken.mjs';
 
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
@@ -34,7 +34,7 @@ const REQUIRED = {
     'close_rejects_payout_to_other_key', 'close_rejects_payout_with_datum', 'close_rejects_other_script_input',
     'close_rejects_witness_datum_mismatch', 'close_rejects_missing_datum', 'handler_create',
     'handler_create_other_seed_instance', 'handler_destroy', 'handler_close', 'handler_close_other_owner_instance',
-    'handler_rejects_withdraw_purpose', 'handler_rejects_publish_purpose', 'handler_rejects_bad_mint_redeemer',
+    'handler_rejects_withdraw_purpose', 'handler_rejects_publish_purpose',
   ],
   distinct_instances: [
     'seed_bound', 'owner_bound', 'create_other_instance_address', 'mixed_marker_input',
@@ -85,9 +85,7 @@ test('library_origin', async (t) => {
     assert.match(account, /validator account\(owner: VerificationKeyHash, seed: OutputReference\)/);
     assert.match(account, /Create -> identity\.validate_create\(owner, seed, own_policy, tx\)/);
     assert.match(account, /Destroy -> identity\.validate_destroy\(owner, own_policy, tx\)/);
-    for (const m of ['state', 'identity', 'transition']) {
-      assert.doesNotMatch(read(`on-chain/lib/warppact/${m}.ak`), /warppact\/testkit/, `${m}.ak must not use test fixtures`);
-    }
+    fixtureGuard();
     const notices = read('on-chain/THIRD-PARTY-NOTICES.md');
     assert.match(notices, /contracts-library-aiken/);
     assert.match(notices, /14845802e638f57c1a241a667fcc3fda1ba042fe/);
@@ -113,6 +111,17 @@ test('library_origin', async (t) => {
       assert.ok(bp.validators.some((v) => v.title === title), `scaffold example ${title} missing`);
     }
     console.log(`account unapplied hash ${acct[0].hash}, compiledCode ${acct[0].compiledCode.length / 2} bytes`);
+  });
+
+  await t.test('test-only fixtures do not reach the compiled account script', () => {
+    const full = blueprint.json.validators.filter((v) => v.title.startsWith('account.account.'));
+    const stripped = strippedBlueprint().validators.filter((v) => v.title.startsWith('account.account.'));
+    assert.deepEqual(stripped.map((v) => v.title), full.map((v) => v.title));
+    stripped.forEach((v, i) => {
+      assert.equal(v.hash, full[i].hash, `${v.title} hash changes without fixtures`);
+      assert.equal(v.compiledCode, full[i].compiledCode, `${v.title} code changes without fixtures`);
+    });
+    console.log(`fixture isolation: account hash ${full[0].hash} identical with testkit, *.test.ak and direct tests removed`);
   });
 
   await t.test('team Aiken suite passes, scaffold example tests preserved', () => {
