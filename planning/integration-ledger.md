@@ -173,6 +173,28 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "REGISTRY-E01",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "host": "H1",
+  "branch": "foundation/f0",
+  "baseSha": "017b96a06ca91a8982219ed8bda9c3f2ddfe1c1a",
+  "headSha": "760d2c4ff36edf4d78e4c1894c98aa45c59494e2",
+  "prNumber": 8,
+  "state": "READY_FOR_REVIEW",
+  "mergedSha": null,
+  "change": "15 literal E01 entries added to tools/ownership/registry.json (nine E01-T01 paths, six pre-registered for E01-T02/T03). Nothing removed or reassigned; scaffoldPaths and checker unchanged.",
+  "tests": "D11 Commit tier on H1, Node 22.22.0/npm 10.9.4, at headSha tree: just test-foundation PASSED (15/15 tests, inventory 149 paths, 15 source files import-checked, 30 artifact hashes, manifest fff1844d1c17c7554490e4b8b0568e28d686d804db8426561b91e57d763ba1d9); staged and base/head ownership, diff check and staged gitleaks PASSED; E01 head 4f84e07 file list (158 paths) fully registered, list comparison only. just build and strict devnet NOT_RUN: no gate and no strict trigger path.",
+  "consumers": [
+    "E01 (PR #6)"
+  ],
+  "openItems": "E02 (PR #7) separately needs registry entries for its E02-T01 paths; not included.",
+  "nextAction": "Lead review and merge authorization. After merge E01 syncs develop, runs the strict gate in an exclusive devnet window and updates PR #6."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
