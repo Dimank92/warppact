@@ -287,15 +287,17 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "status": {
     "step1": "PASSED (PR #7 merged as b3f4eadc720e8f39fe4d129fa8abade144118e3e)",
     "step2": "PASSED (PR #12 merged as d3348d8e11282b9f364cc59c765f8b93a499abdd)",
-    "step3": "IN_PROGRESS: E01 released 2026-12-10 after the PR #12 merge to sync develop d3348d8 (expected synced tree 8a2e326bcbaf8f352955fcb016a35bf585cfd1c4) and run strict; E01 holds the exclusive H1 devnet window. develop is frozen until PR #6 is decided.",
-    "step4": "WAITING on step 3"
+    "step3": "PASSED (PR #6 merged as 09f7921f158d9d829a9080aa7f7b79695523c7d2; merged tree = strict-tested head tree)",
+    "step4": "WAITING: E03 synchronizes and repeats strict for PR #10 after PR #13 is decided"
   },
   "pr6Review": "Lead review of PR #6 head 1d105373bccfbae69ddab431fcd3503084abf7e3 (strict PASSED on base b3fd69b, log SHA-256 ded0a77f7c7e8d22e0f843cd08c96de8e7f768fe7523d584d390833632ecfe85, operator-local): no correctness or security defect. Not accepted: the head lacks the current develop and the synced tree will differ, so D11 identical-tree reuse does not apply; one strict run on the synced head is required before merge. Low/nit carried to E01-T02: vacuous handler_rejects_bad_mint_redeemer case, testkit guard should also cover validators/account.ak. Spec note for E06/E02: the account script address must never be shown as a plain deposit address. G1 and live WarpPact transactions are NOT claimed.",
   "pr10Status": "Draft. Strict at 42e6763 FAILED at literal inventory (log SHA-256 4fce3c780c76a8662378bc36f7230d64e3f9eea25b53e821b4ab09bb9a871995); devnet phase NOT_RUN. Requires step 2, sync and a fresh strict run at step 4.",
   "queuedAfterPr6": [
-    "DEP-E02 lead registry/dependency PR (strict required in a separately authorized window)",
-    "E06 PR #11 (not yet reviewed)"
-  ]
+    "DEP-E02 / PR #13: lead strict in the next exclusive H1 window, then lead merge authorization",
+    "E03 PR #10",
+    "E06 PR #11 (separate latest-base revalidation)"
+  ],
+  "revisedOrder": "Lead-approved after step 3: PR #13 (DEP-E02) strict and merge before E03 PR #10; PR #11 remains queued for separate latest-base revalidation."
 }
 ```
 
@@ -306,12 +308,12 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "owner": "lead",
   "host": "H1",
   "branch": "foundation/f0",
-  "baseSha": "d3348d8e11282b9f364cc59c765f8b93a499abdd",
+  "baseSha": "09f7921f158d9d829a9080aa7f7b79695523c7d2",
   "changeSha": "dbd6aa49421698df3310014dda50b8227e4a5dbf",
   "changeTree": "71493c9fbe83205cc89f2b43e68cc1836807453c",
   "headSha": "recorded at merge; no commit embeds its own SHA",
-  "prNumber": null,
-  "state": "WAITING",
+  "prNumber": 13,
+  "state": "IN_PROGRESS",
   "request": "E02 comment on PR #12 (2026-12-10T19:11:31Z); lead-approved combined registry and central dependency update.",
   "registry": "16 literal E02 entries: off-chain/engine/src/{owner,transaction,mesh,witness,descriptor,time,blockfrost,recovery,owner-server,owner-page,signer}.ts and verification/E02/{E02-T02.test.mjs,fixtures.mjs,owner-browser.test.mjs,E02-P.test.mjs,E02-T03.test.mjs}. Nothing removed or reassigned; policy.mjs partition agrees for all 206 entries.",
   "dependencies": "off-chain/engine/package.json: dependencies @meshsdk/core 2.0.1 and @meshsdk/core-cst 2.0.1 added beside @warppact/v1 1.0.0; devDependencies @types/node 22.20.8. Exports, scripts and metadata unchanged. All three were already resolved once at the hoisted root as scaffold pins (off-chain/package.json).",
@@ -331,7 +333,39 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "all executor branches: lock and manifest digests change, so every sync after merge must npm ci and artifacts --check"
   ],
   "syncRequirements": "After merge, each executor sync is a strict-trigger sync under D11 (package.json, package-lock.json, shared/v1/manifest-v1.json): npm ci, artifacts --check, ownership base/head, task test, just build and strict in an assigned window. Merging after PR #6 avoids an extra E01 strict run; E03 step 4 needs strict regardless.",
-  "nextAction": "Lead review of the PR. Strict on the latest develop in a separately authorized H1 window after PR #6 is decided; merge only with lead authorization, after PR #6."
+  "nextAction": "Lead strict on the final synchronized PR #13 head in the exclusive H1 window granted after E01 teardown; evidence posted on PR #13; lead merge authorization required.",
+  "sync": "foundation/f0 merged develop 09f7921 (merge d49b27c, tree f8197f74). Delta against develop unchanged: lock changes only packages['off-chain/engine'] (442 entries), three pins, one manifest line."
+}
+```
+
+```json
+{
+  "id": "E01-T01",
+  "revision": "WP-PLAN-R2",
+  "owner": "E01",
+  "host": "H1",
+  "branch": "feat/e01-smart-accounts",
+  "requirements": [
+    "P0-01 (library_origin)",
+    "WP-09 (distinct_instances)"
+  ],
+  "baseSha": "d3348d8e11282b9f364cc59c765f8b93a499abdd",
+  "headSha": "19fd848aa14928f0454e72ab0a29656a0ec28c11",
+  "headTree": "ad3959daf3b18a7760c2e9a3baea4175fe7129b7",
+  "prNumber": 6,
+  "state": "PASSED",
+  "mergedSha": "09f7921f158d9d829a9080aa7f7b79695523c7d2",
+  "mergedTree": "ad3959daf3b18a7760c2e9a3baea4175fe7129b7",
+  "mergedAtUTC": "2026-12-10T19:20:59Z",
+  "tests": "D11 Strict on the exact head (develop d3348d8 ancestor), H1, Node 22.22.0/npm 10.9.4, Aiken 1.1.24+bacbeb3, just 1.46.0, Yaci DevKit 0.12.0, 2026-12-10T19:10:47Z to 19:17:54Z: just build then CARDANO_INIT_REQUIRE_DEVNET=1 just test PASSED, exit 0 (Aiken 62 checks 0 errors, foundation 15/15, inventory 163, imports 19, artifacts 30 with manifest fff1844d…, off-chain unit 9 + 1 deferred, Yaci smoke height 35 with 7 validators, devnet integration 10/10, All tests passed). Log SHA-256 8eae6057489dbf0f8ab89bc40560d64d19e6dccb25e6db1bd6ba79029d3aa31c, re-verified by the lead on the operator-local file (29,344 bytes). Sync checks at 741df92 (tree 8a2e326 = lead-predicted): npm ci, ownership 10 E01 paths, E01-T01 10/10, affected E02-T01 11/11.",
+  "evidenceReuse": "Post-merge: merged tree equals the strict-tested head tree with unchanged toolchain and prerequisites; D11 identical-tree rule applies, no post-merge rerun. Pre-merge strict was not reused across trees: the b3fd69b-base run was superseded by this run.",
+  "review": "Lead independent review of the implementation (unchanged from 1d10537 to 19fd848 in on-chain/ and verification/E01/): ContractsLibrary v0.2.0 vault_nft.validate/nft_of on Create and smart_wallet validate_burn on Destroy with team checks for seed, exact name/quantity, enterprise address, datum and Close pairing; owner authorization on Create/Destroy/Close; identity isolation by (owner, seed); ABI order matches abi-v1.json by inspection. No correctness or security defect.",
+  "incident": "Operator disclosed an interactive yaci-devkit --version probe (PID 27739) started before the run. The lead's process listing taken during the run showed only the runner's own Yaci stack (node, cardano-node, ogmios, yaci-store) and no PID 27739; after the run there was no Yaci/cardano-node/ogmios process and no listener on 10000, 8080 or 3001. The probe served no devnet; isolation and test validity are not affected.",
+  "limitations": "Local Aiken and scaffold devnet evidence only: no WarpPact account transaction was submitted on any chain. G1 and live WarpPact transactions NOT claimed. Not an audited contract; ContractsLibrary is beta. Fund/Set/Pay/Revoke/Withdraw refused until E01-T02. Stray UTxOs at the account script address without the marker are unspendable (spec 04); E06/E02 must never present the script address as a plain deposit address. Carried to E01-T02: vacuous handler_rejects_bad_mint_redeemer case; extend the testkit guard to validators/account.ak. Owner payout goes to the owner enterprise key address, which some CIP-30 wallets do not display.",
+  "consumers": [
+    "E01-T02"
+  ],
+  "nextAction": "E01-T02 released from this verified merged handoff. E01 synchronizes develop before T02 work; the shared H1 devnet window passes to the lead for PR #13 strict."
 }
 ```
 
