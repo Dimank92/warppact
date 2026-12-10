@@ -65,8 +65,12 @@
     "off-chain/commerce/tsconfig.json": "E03",
     "off-chain/engine/README.md": "E02",
     "off-chain/engine/package.json": "lead",
+    "off-chain/engine/src/account.ts": "E02",
     "off-chain/engine/src/browser.ts": "E02",
+    "off-chain/engine/src/codec.ts": "E02",
     "off-chain/engine/src/index.ts": "E02",
+    "off-chain/engine/src/payment.ts": "E02",
+    "off-chain/engine/src/provider.ts": "E02",
     "off-chain/engine/tsconfig.json": "E02",
     "off-chain/gateway/README.md": "E04",
     "off-chain/gateway/package.json": "lead",
@@ -199,6 +203,7 @@
     "verification/E01/E01-T02.test.mjs": "E01",
     "verification/E01/E01-T03.test.mjs": "E01",
     "verification/E01/aiken.mjs": "E01",
+    "verification/E02/E02-T01.test.mjs": "E02",
     "verification/system/README.md": "E07"
   }
 }

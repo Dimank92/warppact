@@ -183,15 +183,38 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "baseSha": "017b96a06ca91a8982219ed8bda9c3f2ddfe1c1a",
   "headSha": "760d2c4ff36edf4d78e4c1894c98aa45c59494e2",
   "prNumber": 8,
-  "state": "READY_FOR_REVIEW",
-  "mergedSha": null,
+  "state": "PASSED",
+  "mergedSha": "b3fd69b21d8dec579aa3d6a1fef7219c26c4ddda",
   "change": "15 literal E01 entries added to tools/ownership/registry.json (nine E01-T01 paths, six pre-registered for E01-T02/T03). Nothing removed or reassigned; scaffoldPaths and checker unchanged.",
   "tests": "D11 Commit tier on H1, Node 22.22.0/npm 10.9.4, at headSha tree: just test-foundation PASSED (15/15 tests, inventory 149 paths, 15 source files import-checked, 30 artifact hashes, manifest fff1844d1c17c7554490e4b8b0568e28d686d804db8426561b91e57d763ba1d9); staged and base/head ownership, diff check and staged gitleaks PASSED; E01 head 4f84e07 file list (158 paths) fully registered, list comparison only. just build and strict devnet NOT_RUN: no gate and no strict trigger path.",
   "consumers": [
     "E01 (PR #6)"
   ],
   "openItems": "E02 (PR #7) separately needs registry entries for its E02-T01 paths; not included.",
-  "nextAction": "Lead review and merge authorization. After merge E01 syncs develop, runs the strict gate in an exclusive devnet window and updates PR #6."
+  "nextAction": "E01 syncs develop, runs just build and the strict gate in an exclusive devnet window, then updates PR #6.",
+  "mergedAtUTC": "2026-12-10T18:30:44Z",
+  "mergeEvidence": "Merged by integral-830 on technical lead authorization. PR head 83a478c42ee31d81455c2f33dbaa5ce58e112c84, base 017b96a06ca91a8982219ed8bda9c3f2ddfe1c1a; merged tree 6bef1b443b5b03b2fe16b5f960f99837841d0fb0 equals the head tree. just test-foundation PASSED on the exact head before merge (log SHA-256 a47f26c55c943ba110ff6e82d183feadcff2be0c65f60a3a4efaa6f92b524e3e, operator-local)."
+}
+```
+
+```json
+{
+  "id": "REGISTRY-E02",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "host": "H1",
+  "branch": "foundation/f0",
+  "baseSha": "b3fd69b21d8dec579aa3d6a1fef7219c26c4ddda",
+  "headSha": "1f26881cfe8e69f0c19cf1e873ee2d2f44f7b16f",
+  "prNumber": 9,
+  "state": "READY_FOR_REVIEW",
+  "mergedSha": null,
+  "change": "Five literal E02 entries added to tools/ownership/registry.json for the E02-T01 paths. Nothing removed or reassigned; scaffoldPaths and checker unchanged.",
+  "tests": "D11 Commit tier on H1 at headSha: just test-foundation PASSED (15/15, inventory 149 paths, 30 artifact hashes); staged and base/head ownership, diff check and staged gitleaks PASSED; E02 head cab1447 file list fully registered, list comparison only. just build and strict devnet NOT_RUN: no gate and no strict trigger path.",
+  "consumers": [
+    "E02 (PR #7)"
+  ],
+  "nextAction": "Lead review and merge authorization. After merge E02 syncs develop, runs Sync checks and the strict gate in an exclusive devnet window and updates PR #7."
 }
 ```
 
