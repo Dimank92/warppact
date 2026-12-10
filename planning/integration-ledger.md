@@ -6,7 +6,7 @@ Approved planning source was read-only /Users/integral0830/projects/warp-pact: 3
 
 Origin https://github.com/Zerovant-Labs/warppact.git, public from 2026-12-10T12:11:06Z. Only root scaffold preceded foundation. At entry main and develop both equalled 17559462a85b7fcbdba5f9c8489b6e06626edd64. G0 technical evidence is verified; human eligibility/registrations/organizer guidance and kickoff receipt are lead-held external evidence, not independently adjudicated here.
 
-F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, verified on that exact commit and accepted by the technical lead. CI0 and G1–G9 are NOT_STARTED, waiting for their producers in plan 07. The seven feature origins were created at exactly F0_SHA and are recorded in the BRANCH-ORIGINS entry below. Writers remain held until the lead merges that record and authorizes each branch push.
+F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, verified on that exact commit and accepted by the technical lead. CI0 and G1–G9 are NOT_STARTED, waiting for their producers in plan 07. The seven feature origins were created at exactly F0_SHA and are recorded, PASSED, in the BRANCH-ORIGINS entry below. The technical lead has authorized each executor to commit, push and open pull requests from its assigned branch only. No executor has been launched.
 
 ## Recorded gate entries
 
@@ -72,7 +72,7 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "E07"
   ],
   "deadlineUTC": "2026-12-10T17:00:00Z",
-  "nextAction": "Recorded in develop by PR #2 (78f736eb4a5aaf941968de0343807b9bb0839abf); seven refs created. See BRANCH-ORIGINS."
+  "nextAction": "Recorded in develop by PR #2 (78f736eb4a5aaf941968de0343807b9bb0839abf); seven refs created, receipts merged by PR #3 and writer permissions authorized. See BRANCH-ORIGINS."
 }
 ```
 
@@ -86,63 +86,81 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "foundationPr": 1,
   "F0_SHA": "7ede4872c89e1e12b5603587e29e62d782718950",
   "createdUTC": "2026-12-10T17:16:30Z",
-  "state": "READY_FOR_REVIEW",
+  "state": "PASSED",
   "branches": [
     {
       "executor": "E01",
       "host": "H1",
       "branch": "feat/e01-smart-accounts",
       "initialTip": "7ede4872c89e1e12b5603587e29e62d782718950",
-      "pushAuthorization": "PENDING_LEAD"
+      "pushAuthorization": "AUTHORIZED_BY_LEAD"
     },
     {
       "executor": "E02",
       "host": "H1",
       "branch": "feat/e02-wallet-engine",
       "initialTip": "7ede4872c89e1e12b5603587e29e62d782718950",
-      "pushAuthorization": "PENDING_LEAD"
+      "pushAuthorization": "AUTHORIZED_BY_LEAD"
     },
     {
       "executor": "E03",
       "host": "H2",
       "branch": "feat/e03-x402-commerce",
       "initialTip": "7ede4872c89e1e12b5603587e29e62d782718950",
-      "pushAuthorization": "PENDING_LEAD"
+      "pushAuthorization": "AUTHORIZED_BY_LEAD"
     },
     {
       "executor": "E04",
       "host": "H2",
       "branch": "feat/e04-agent-gateway",
       "initialTip": "7ede4872c89e1e12b5603587e29e62d782718950",
-      "pushAuthorization": "PENDING_LEAD"
+      "pushAuthorization": "AUTHORIZED_BY_LEAD"
     },
     {
       "executor": "E05",
       "host": "H2",
       "branch": "feat/e05-sdk-mcp",
       "initialTip": "7ede4872c89e1e12b5603587e29e62d782718950",
-      "pushAuthorization": "PENDING_LEAD"
+      "pushAuthorization": "AUTHORIZED_BY_LEAD"
     },
     {
       "executor": "E06",
       "host": "H3",
       "branch": "feat/e06-web-wallet",
       "initialTip": "7ede4872c89e1e12b5603587e29e62d782718950",
-      "pushAuthorization": "PENDING_LEAD"
+      "pushAuthorization": "AUTHORIZED_BY_LEAD"
     },
     {
       "executor": "E07",
       "host": "H3",
       "branch": "feat/e07-verification-release",
       "initialTip": "7ede4872c89e1e12b5603587e29e62d782718950",
-      "pushAuthorization": "PENDING_LEAD"
+      "pushAuthorization": "AUTHORIZED_BY_LEAD"
     }
   ],
   "tests": "All seven refs were absent, created in one atomic push, and each first remote tip re-read and equal to F0_SHA. Artifact hashes are in the LEAD-FOUNDATION entry.",
   "exception": "PR #2 (head 590db7984347a555b6e8ee08d289c466b2710747) could not be merged through GitHub: the CLI, REST and web merge all failed with server errors. The technical lead authorized a one-time direct push. Merge commit 78f736eb4a5aaf941968de0343807b9bb0839abf was built with --no-ff, parents F0_SHA and that head, tree identical to the strict-gate-verified head, pushed without force at about 2026-12-10T17:16Z.",
   "ci0": "NOT_STARTED (producer E07-T01)",
   "executorsLaunched": false,
-  "nextAction": "Lead reviews and authorizes merge of this record, authorizes per-branch pushes, then launches executors per SETUP section 3."
+  "nextAction": "Lead launches executors per SETUP section 3 on each host; set executorsLaunched only once writers are actually launched.",
+  "prNumber": 3,
+  "headSha": "3fd5dc5ca57e1bf8f12e71419cb67abc71801c57",
+  "mergedSha": "adeaefbe7fead0d78e68523df0819029e7308557",
+  "mergedAtUTC": "2026-12-10T17:25:20Z",
+  "mergeEvidence": "PR #3 merged by integral-830 on lead authorization; merge parents 78f736eb4a5aaf941968de0343807b9bb0839abf and headSha; merged tree 78379ebfef937d0054d811eb58d47b854952618d identical to the strict-gate-verified head. All seven remote tips re-read equal to F0_SHA at 2026-12-10T17:30:53Z.",
+  "authorization": {
+    "authorizedBy": "technical lead",
+    "recordedAtUTC": "2026-12-10T17:30:53Z",
+    "allowed": "Each executor may commit, push and open pull requests from its assigned branch only, subject to path ownership, task dependencies and acceptance requirements.",
+    "forbidden": [
+      "push directly to main or develop",
+      "push to another executor's branch",
+      "merge pull requests",
+      "force-push, rewrite history or delete branches",
+      "modify shared interfaces or dependency locks without the prescribed lead approval"
+    ],
+    "retainedByLead": "exclusive merge and release authority"
+  }
 }
 ```
 
