@@ -9,6 +9,7 @@ for (const project of ['shared/v1','off-chain/engine']) {
 const v=await import('../../shared/v1/dist/index.js');
 const f=await import('../../shared/v1/dist/testing.js');
 const e=await import('../../off-chain/engine/dist/index.js');
+const fixtures=await import('./fixtures.mjs');
 const descriptor={accountId:f.accountId,ownerKeyHash:f.ownerKeyHash,seedRef:f.seedRef,
   scriptHash:'55'.repeat(28),blueprintHash:'bb'.repeat(32),creationTxId:'66'.repeat(32),genesisHash:'cc'.repeat(32)};
 
@@ -117,4 +118,50 @@ test('owner pairing is one-time and cannot register an unapproved descriptor or 
   const create={descriptor:null,ownerAction:{kind:'Create',ownerKeyHash:f.delegateKeyHash,seedRef:f.seedRef,principal:'1',reserve:'5000000'},
     walletUtxos:['80'],changeAddress:v.enterpriseAddress(f.delegateKeyHash),collateralUtxos:['80']};
   assert.equal((await handler(post('/owner/v1/build',create,cookie))).status,403);
+});
+
+test('descriptor derivation matches canonical Aiken application and rejects changed identity',async()=>{
+  const blueprint=fixtures.fixtureBlueprint(),hash=await v.sha256(blueprint);
+  const source=await e.createScriptSource({blueprint,blueprintHash:hash,network:'preprod',genesisHash:descriptor.genesisHash});
+  const instance=await source.derive(f.ownerKeyHash,f.seedRef);
+  assert.match(instance.scriptHash,/^[0-9a-f]{56}$/);
+  assert.equal(Buffer.from(v.addressBytes(instance.address).slice(1)).toString('hex'),instance.scriptHash);
+  const other=await source.derive(f.ownerKeyHash,'44'.repeat(32)+'#1');
+  assert.notEqual(other.scriptHash,instance.scriptHash);
+  const imported={accountId:'preprod:'+instance.scriptHash+'.5750',ownerKeyHash:f.ownerKeyHash,seedRef:f.seedRef,
+    scriptHash:instance.scriptHash,blueprintHash:hash,creationTxId:'66'.repeat(32),genesisHash:descriptor.genesisHash};
+  assert.equal((await source.verify(imported)).scriptHash,instance.scriptHash);
+  await assert.rejects(source.verify({...imported,seedRef:'44'.repeat(32)+'#1'}),{code:'INVALID_INPUT'});
+  await assert.rejects(e.createScriptSource({blueprint,blueprintHash:'00'.repeat(32),network:'preprod',genesisHash:descriptor.genesisHash}),{code:'INVALID_INPUT'});
+});
+
+test('real unsigned CBOR: Create, administrative transitions and Close use external costs',async()=>{
+  const base=await fixtures.fixtureBuildInputs(e,v,f),m=await import('@meshsdk/core');
+  const created=await e.buildUnsigned({...base,account:null,state:null,action:{kind:'Create',ownerKeyHash:f.ownerKeyHash,seedRef:f.seedRef,principal:'100000000',reserve:'5000000'}});
+  assert.equal(created.summary.action,'Create');assert.equal(created.summary.parameters.seedRef,f.seedRef);
+  assert.equal(created.draft.inputRef,f.seedRef);assert.match(created.draft.bodyCborHex,/^[0-9a-f]+$/);
+  for(const action of [f.actions.Fund,f.actions.Set,f.actions.Revoke,f.actions.Withdraw,f.actions.Close]) {
+    const built=await e.buildUnsigned({...base,action});
+    assert.equal(built.summary.action,action.kind);assert.equal(built.draft.inputRef,f.stateRef);
+    assert.ok(BigInt(built.draft.fee)<=2000000n);assert.ok(BigInt(built.draft.collateralAtRisk)<=5000000n);
+    const decoded=await new m.TxBuilder({network:base.environment.network}).fromCbor(built.draft.unsignedTxCborHex,{knownUtxos:[base.state,...base.feeInputs,base.collateralInput]});
+    const principalOutput=decoded.outputs.find(output=>output.address===base.instance.address);
+    if(action.kind==='Close') {assert.equal(principalOutput,undefined);assert.equal(decoded.outputs[0].value.lovelace,105000000n);}
+    else {assert.equal(principalOutput.value.lovelace,action.kind==='Fund'?115000000n:action.kind==='Withdraw'?104000000n:105000000n);}
+    assert.ok(!decoded.inputs.some(input=>input.txHash===base.collateralInput.txHash));
+  }
+});
+
+test('cost_separation: Pay preserves reserve and rejects under-minimum outputs and excess costs',async()=>{
+  const base=await fixtures.fixtureBuildInputs(e,v,f);
+  const payer=v.enterpriseAddress(f.delegateKeyHash);
+  const pay={...base,signerKeyHash:f.delegateKeyHash,changeAddress:payer,
+    feeInputs:[{txHash:'bb'.repeat(32),outputIndex:0,address:payer,value:{lovelace:5000000n}}],
+    collateralInput:{...base.collateralInput,address:payer},action:{kind:'Pay',amount:'3000000'}};
+  const built=await e.buildUnsigned(pay);assert.equal(built.summary.outputs[0].lovelace,'102000000');
+  assert.equal(built.summary.outputs[1].lovelace,'3000000');assert.equal(built.summary.outputs[1].address,f.intent.payTo);
+  await assert.rejects(e.buildUnsigned({...pay,action:{kind:'Pay',amount:'1'}}),{code:'MIN_OUTPUT'});
+  await assert.rejects(e.buildUnsigned({...pay,environment:{...base.environment,params:{...base.environment.params,minFeeB:2000001}}}),{code:'COST_LIMIT'});
+  await assert.rejects(e.buildUnsigned({...pay,feeInputs:[{...pay.feeInputs[0],value:{lovelace:5000001n}}]}),{code:'COST_LIMIT'});
+  await assert.rejects(e.buildUnsigned({...pay,environment:{...base.environment,evaluator:null}}),{code:'PROVIDER_UNAVAILABLE'});
 });

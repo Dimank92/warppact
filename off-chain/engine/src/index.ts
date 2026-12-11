@@ -10,6 +10,8 @@ export {accountTransition,accountDatum} from './transaction.js';
 export {validityWindow} from './time.js';
 export type {EraProfile,ValidityWindow} from './time.js';
 export {createOwnerHandler} from './owner-server.js';
+export {createScriptSource} from './descriptor.js';
+export type {ScriptInstance,ScriptSource} from './descriptor.js';
 export type {AccountProvider,AccountSnapshot,AccountOutput} from './provider.js';
 export function inject(wallet:WalletPort):WalletPort {return wallet;}
 export type DelegateSigner=Pick<WalletPort,'authorizePay'>;

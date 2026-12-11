@@ -1,4 +1,8 @@
 import {ContractError,enterpriseAddress,HTTP_STATUS,parseJson,schemas,sha256,type Account,type Descriptor,type Draft,type OwnerPort} from '@warppact/v1';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {ownerPage} from './owner-page.js';
+import type {Network} from '@warppact/v1';
 
 export type OwnerHandlerOptions={
   origin:string;operatorCode:string;ownerKeyHash:string;owner:OwnerPort;descriptors:Descriptor[];clock:()=>bigint;
@@ -27,7 +31,10 @@ export function createOwnerHandler(options:OwnerHandlerOptions):(request:Request
     if (request.headers.get('content-type')?.split(';')[0]!=='application/json') throw new ContractError('INVALID_INPUT','Expected JSON request');
     const bytes=new Uint8Array(await request.arrayBuffer());
     if (bytes.length>65536) throw new ContractError('INVALID_INPUT','Request is too large');
-    return parseJson(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+    let text:string;
+    try {text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}
+    catch {throw new ContractError('INVALID_INPUT','Expected UTF-8 JSON request');}
+    return parseJson(text);
   }
   return async request=>{
     try {
@@ -90,4 +97,52 @@ export function createOwnerHandler(options:OwnerHandlerOptions):(request:Request
       return json(safe.toJSON(),HTTP_STATUS[safe.code]);
     }
   };
+}
+
+export async function listenOwner(options:Omit<OwnerHandlerOptions,'origin'> & {port?:number;network:Network;browserBundle?:string;health?:()=>Promise<boolean>}):Promise<{origin:string;close:()=>Promise<void>}> {
+  if (!['preprod','devnet'].includes(options.network) || options.descriptors.some(d=>!d.accountId.startsWith(options.network+':'))) throw new ContractError('NETWORK_MISMATCH','Owner service network mismatch');
+  let bundle=options.browserBundle;
+  if (bundle===undefined) {
+    try {bundle=await readFile(new URL('./browser.bundle.js',import.meta.url),'utf8');}
+    catch {throw new ContractError('PROVIDER_UNAVAILABLE','Owner browser bundle is unavailable; build the engine first');}
+  }
+  if (!bundle || bundle.length>2*1024*1024) throw new ContractError('PROVIDER_UNAVAILABLE','Owner browser bundle is unavailable');
+  let origin='',handler:ReturnType<typeof createOwnerHandler>|null=null;
+  const server=createServer({maxHeaderSize:8192,requestTimeout:10000,headersTimeout:5000,keepAliveTimeout:1000},async(incoming,outgoing)=>{
+    try {
+      if (!handler || incoming.headers.host!==new URL(origin).host || incoming.method!=='GET' && incoming.headers.origin!==origin) throw denied();
+      const chunks:Uint8Array[]=[];let length=0;
+      for await (const chunk of incoming) {
+        const bytes=Buffer.isBuffer(chunk)?chunk:Buffer.from(chunk);length+=bytes.length;
+        if (length>65536) throw new ContractError('INVALID_INPUT','Request is too large');chunks.push(bytes);
+      }
+      const headers=new Headers();for (const [key,value] of Object.entries(incoming.headers)) if (value!==undefined) headers.set(key,Array.isArray(value)?value.join(','):value);
+      const url=new URL(incoming.url??'/',origin);
+      if (url.origin!==origin) throw denied();
+      let response:Response;
+      if (incoming.method==='GET' && url.pathname==='/') {
+        const nonce=randomToken();response=new Response(ownerPage(options.network,nonce),{headers:{'content-type':'text/html; charset=utf-8',
+          'content-security-policy':`default-src 'self'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`}});
+      } else if (incoming.method==='GET' && url.pathname==='/owner/browser.js') {
+        response=new Response(bundle,{headers:{'content-type':'text/javascript; charset=utf-8'}});
+      } else if (incoming.method==='GET' && url.pathname==='/health') {
+        let ready=false;try {ready=await options.health?.()??false;} catch {}
+        response=new Response(JSON.stringify({service:'warppact-owner',network:options.network,ready,schemaVersion:'1.0.0'}),{headers:{'content-type':'application/json'}});
+      } else {
+        response=await handler(new Request(url,{method:incoming.method,headers,...(length?{body:new Uint8Array(Buffer.concat(chunks))}:{})}));
+      }
+      response.headers.set('cache-control','no-store');response.headers.set('x-content-type-options','nosniff');response.headers.set('x-frame-options','DENY');response.headers.set('referrer-policy','no-referrer');
+      const responseHeaders:Record<string,string>={};response.headers.forEach((value,key)=>{responseHeaders[key]=value;});
+      outgoing.writeHead(response.status,responseHeaders);outgoing.end(new Uint8Array(await response.arrayBuffer()));
+    } catch (error) {
+      const safe=error instanceof ContractError?error:new ContractError('PROVIDER_UNAVAILABLE','Owner service is unavailable');
+      outgoing.writeHead(HTTP_STATUS[safe.code],{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'});outgoing.end(JSON.stringify(safe.toJSON()));
+    }
+  });
+  await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(options.port??8522,'127.0.0.1',()=>resolve());});
+  const address=server.address();
+  if (!address || typeof address==='string') {server.close();throw new ContractError('PROVIDER_UNAVAILABLE','Owner listener is unavailable');}
+  origin='http://127.0.0.1:'+address.port;
+  try {handler=createOwnerHandler({...options,origin});} catch (error) {server.close();throw error;}
+  return {origin,close:()=>new Promise<void>((resolve,reject)=>{server.close(error=>error?reject(error):resolve());server.closeIdleConnections();})};
 }
