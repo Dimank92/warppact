@@ -32,6 +32,10 @@ env:
   WP_YACI_CORE_SRI: 'sha512-F7CDzghq8F+oBz42U/8N8P6UnnL0fdJDdisS31Mf8q1OWADy3nRsi3185+/Z5OXZtbzF1XyS28Klt0Gcqp/ArQ=='
   WP_YACI_LINUX_SRI: 'sha512-tFL/zy0wNoY8VKuRgzZWblOE2utdYwBt2awDp09A2/H/4/H+0L07hRhFaWydM1abN0XyQ6xViT1Kus8gkXdbcA=='
   WP_YACI_MAC_SRI: 'sha512-QF7CoY45rcfEFwPMaX0NyIp5k1omVAI8eOfN4l91odKc+4OpP2fodCGqOxfVeVWM281Zl5GwrxsRtagQFm3mzg=='
+  WP_CHROMIUM_VERSION: '145.0.7632.6'
+  WP_CHROMIUM_REVISION: '1208'
+  WP_CHROMIUM_SHELL_SHA256: '2536e97d8f410df0394b3e7c4252e88ce9f239f04f3af4e247a26caf45baf49e'
+  WP_CHROMIUM_SHA256: 'b5e3195041af345a668d110f5daf5581961fa3608626ea588c97dd0fe81c4e38'
 
 jobs:
   classify:
@@ -232,8 +236,47 @@ jobs:
       - name: Run off-chain unit and workspace node:test suites
         run: just test-off-chain
 
-      - name: Install pinned Playwright Chromium for browser suites
-        run: npm exec -- playwright install --with-deps chromium
+      - name: Install and verify pinned Playwright Chromium for browser suites
+        run: |
+          set -euo pipefail
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 \
+            libcairo2 libcups2t64 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64 \
+            libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 \
+            libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 \
+            fonts-liberation unzip
+
+          DL="$RUNNER_TEMP/wp-playwright-downloads"
+          PW_CACHE="$RUNNER_TEMP/wp-playwright-browsers"
+          SHELL_DIR="${PW_CACHE}/chromium_headless_shell-${WP_CHROMIUM_REVISION}"
+          FULL_DIR="${PW_CACHE}/chromium-${WP_CHROMIUM_REVISION}"
+          mkdir -p "$DL" "$SHELL_DIR" "$FULL_DIR"
+
+          curl -fsSL -o "$DL/chrome-headless-shell-linux64.zip" "https://storage.googleapis.com/chrome-for-testing-public/${WP_CHROMIUM_VERSION}/linux64/chrome-headless-shell-linux64.zip"
+          echo "${WP_CHROMIUM_SHELL_SHA256}  ${DL}/chrome-headless-shell-linux64.zip" | sha256sum -c -
+          unzip -q "$DL/chrome-headless-shell-linux64.zip" -d "$SHELL_DIR"
+          touch "$SHELL_DIR/INSTALLATION_COMPLETE"
+
+          curl -fsSL -o "$DL/chrome-linux64.zip" "https://storage.googleapis.com/chrome-for-testing-public/${WP_CHROMIUM_VERSION}/linux64/chrome-linux64.zip"
+          echo "${WP_CHROMIUM_SHA256}  ${DL}/chrome-linux64.zip" | sha256sum -c -
+          unzip -q "$DL/chrome-linux64.zip" -d "$FULL_DIR"
+          touch "$FULL_DIR/INSTALLATION_COMPLETE"
+
+          SHELL_BIN="${SHELL_DIR}/chrome-headless-shell-linux64/chrome-headless-shell"
+          FULL_BIN="${FULL_DIR}/chrome-linux64/chrome"
+          chmod +x "$SHELL_BIN" "$FULL_BIN"
+          test -x "$SHELL_BIN"
+          test -x "$FULL_BIN"
+
+          export PLAYWRIGHT_BROWSERS_PATH="$PW_CACHE"
+          ACTUAL_SHELL=$(node -e "const r=require('./node_modules/playwright-core/lib/server/registry');process.stdout.write(r.registry.findExecutable('chromium-headless-shell').executablePath());")
+          ACTUAL_FULL=$(node -e "import('playwright').then(({chromium})=>process.stdout.write(chromium.executablePath()));")
+          test "$ACTUAL_SHELL" = "$SHELL_BIN"
+          test "$ACTUAL_FULL" = "$FULL_BIN"
+          test -x "$ACTUAL_SHELL"
+          test -x "$ACTUAL_FULL"
+          echo "PLAYWRIGHT_BROWSERS_PATH=${PW_CACHE}" >> "$GITHUB_ENV"
 
       - name: Run verification suites
         env:

@@ -34,7 +34,7 @@ import { resolveFrontendConfig, startFrontend } from '../../release/frontend.mjs
 
 const ROOT = process.cwd();
 
-test('verify.yml pins actions to 40-hex SHAs, disables credential persistence, isolates trusted checks, verifies digests, and runs ci-required (C4/C5/C6/C9/R1/R3/R4)', () => {
+test('verify.yml pins actions to 40-hex SHAs, disables credential persistence, isolates trusted checks, verifies digests including Playwright Chromium, and runs ci-required (C4/C5/C6/C9/R1/R3/R4/R5)', () => {
   const workflow = readFileSync(resolve(ROOT, '.github/workflows/verify.yml'), 'utf8');
   assert.match(workflow, /contents:\s*read/);
   assert.ok(!workflow.includes('pull_request_target'), 'Never use pull_request_target');
@@ -90,7 +90,7 @@ test('verify.yml pins actions to 40-hex SHAs, disables credential persistence, i
   const ciOwnershipSrc = readFileSync(resolve(ROOT, '.github/scripts/ci-ownership.mjs'), 'utf8');
   assert.ok(!ciOwnershipSrc.includes('symlinkSync'), 'ci-ownership.mjs must not symlink head node_modules');
 
-  // C6: every curl download saves to a file and verifies a pinned digest before extraction
+  // C6 + R5: every curl download saves to a file and verifies a pinned digest before extraction
   assert.ok(!/curl[^\n]*\|/.test(workflow), 'Must not pipe curl directly into tar/shell');
   assert.ok(!workflow.includes('-name aiken'), 'Must extract Aiken at fixed archive path, not find');
   assert.ok(
@@ -98,16 +98,45 @@ test('verify.yml pins actions to 40-hex SHAs, disables credential persistence, i
     'Must install Yaci from verified tarballs offline with --ignore-scripts',
   );
   const curlLines = workflow.split(/\r?\n/).filter((line) => /\bcurl\s+-fsSL\b/.test(line));
-  assert.equal(curlLines.length, 8); // 3 in fast + 5 in strict
+  assert.equal(curlLines.length, 10); // 3 base tools + 2 Chromium archives in fast + 5 in strict
   assert.match(workflow, /WP_JUST_SHA256:\s*'[0-9a-f]{64}'/);
   assert.match(workflow, /WP_AIKEN_SHA256:\s*'[0-9a-f]{64}'/);
   assert.match(workflow, /WP_GITLEAKS_SHA256:\s*'[0-9a-f]{64}'/);
+  assert.match(workflow, /WP_CHROMIUM_VERSION:\s*'145\.0\.7632\.6'/);
+  assert.match(workflow, /WP_CHROMIUM_REVISION:\s*'1208'/);
+  assert.match(workflow, /WP_CHROMIUM_SHELL_SHA256:\s*'[0-9a-f]{64}'/);
+  assert.match(workflow, /WP_CHROMIUM_SHA256:\s*'[0-9a-f]{64}'/);
+  assert.match(workflow, /https:\/\/storage\.googleapis\.com\/chrome-for-testing-public\/\$\{WP_CHROMIUM_VERSION\}\/linux64\/chrome-headless-shell-linux64\.zip/);
+  assert.match(workflow, /https:\/\/storage\.googleapis\.com\/chrome-for-testing-public\/\$\{WP_CHROMIUM_VERSION\}\/linux64\/chrome-linux64\.zip/);
+  assert.match(fastSection, /PLAYWRIGHT_BROWSERS_PATH/);
+  assert.match(fastSection, /chromium_headless_shell-\$\{WP_CHROMIUM_REVISION\}/);
+  assert.match(fastSection, /chromium-\$\{WP_CHROMIUM_REVISION\}/);
+  assert.match(fastSection, /INSTALLATION_COMPLETE/);
+  assert.match(fastSection, /executablePath\(\)/);
+  assert.match(fastSection, /apt-get install -y --no-install-recommends/);
   assert.match(workflow, /WP_YACI_CORE_SRI:\s*'sha512-[A-Za-z0-9+/=]+'/);
   assert.match(workflow, /WP_YACI_LINUX_SRI:\s*'sha512-[A-Za-z0-9+/=]+'/);
   assert.match(workflow, /WP_YACI_MAC_SRI:\s*'sha512-[A-Za-z0-9+/=]+'/);
   assert.match(workflow, /sha256sum -c -/);
   assert.match(workflow, /--verify-sri-sha512/);
   assert.match(workflow, /--ignore-scripts --offline/);
+
+  // R5: no unverified `playwright install <browser>` remains anywhere in CI workflows or scripts
+  const trackedCiAndBuild = execFileSync(
+    'git',
+    ['ls-files', '.github/', 'Justfile', '*/Justfile', 'release/', 'devnet/', 'tools/', 'package.json'],
+    { cwd: ROOT, encoding: 'utf8' },
+  )
+    .trim()
+    .split(/\r?\n/)
+    .filter(Boolean);
+  for (const rel of trackedCiAndBuild) {
+    const text = readFileSync(resolve(ROOT, rel), 'utf8');
+    assert.ok(
+      !/\bplaywright\s+install(?!-deps\b)/i.test(text),
+      `Unverified playwright install invocation found in ${rel}`,
+    );
+  }
 
   // C4 + C9 + R3: aggregate gate job, bootstrap env forwarding, and combined strict build+test log SHA-256
   assert.match(workflow, /^\s*ci-required:/m);
