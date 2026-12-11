@@ -1,3 +1,15 @@
-# engine workspace skeleton
+# WarpPact wallet engine
 
-Owner E02, WP-PLAN-R2. This foundation exports typed injectable ports and a live entry that fails closed until E02 implements its assignment. It performs no product operation. Use only explicit shared fixture entry points in tests. No writer is launched by this package. Root manifests and dependency changes remain lead-owned.
+Owner E02, WP-PLAN-R2. E02-T01 implements `createWalletEngine({provider, signer, descriptors, clock})` as the canonical `WalletPort`. It reads marker-bearing account outputs, decodes V1 typed Plutus Data, calculates integer principal and remaining authority, and produces direct or supplied-quote previews. Account reads report `reserved: null`: gateway reservations are outside this chain view.
+
+`AccountProvider` extends the shared provider health port with `snapshot(descriptor)`. Its snapshot must be a coherent, complete account query at `point`; `canonical` reports whether that point belongs to the canonical branch, and each output's `depth` counts inclusion as one. Noncanonical reads are stale, depth below two is pending, and both disable previews. Transport failures and malformed container responses fail closed. No provider credentials or raw exceptions are returned.
+
+Descriptors are trusted operator inputs at this stage, validated structurally and matched to the provider's network/genesis, exact marker and enterprise script address. This does **not** reproduce a script hash from a real blueprint. Script derivation, actual chain adapters, protocol-parameter/minimum-output checks, unsigned builders and witness validation remain T02/G1 integration work. `decodeDatum` consumes the canonical V1 `Data` shape; raw ledger CBOR decoding is an adapter responsibility.
+
+The signer port is narrow (`DelegateSigner` is the canonical `authorizePay` signature), injected separately from the provider, and may be null. T01 never calls it: transaction methods refuse with `PROVIDER_UNAVAILABLE` until T02 supplies verified construction/body checks. `buildPay` already rereads the account and refuses expired or changed-input previews. `startLive` also remains unavailable. No fixture is imported by production code, no transaction is broadcast, and no real-chain result is claimed.
+
+Preview `feeUpper=2000000` and `collateralUpper=5000000` are external operating limits in lovelace, not cost estimates or principal deductions. Actual fees, collateral return, reserve sizing, validity intervals and merchant minimum output require T02 and later live acceptance. Quote expiry and mandate expiry bound the preview; quote authenticity/resource routing belongs to commerce.
+
+Run `node --test verification/E02/E02-T01.test.mjs` from the root. It compiles the shared contracts and engine, then executes deterministic F0 vectors through injected test ports. The synthetic script-address vector was derived from F0's dummy hash with installed Mesh core-cst 2.0.1 `scriptHashToBech32(hash, undefined, 0)`; it is never a deployment address. Browser exports remain limited to the existing safe canonical helpers.
+
+Sources: canonical [financial protocol](../../planning/04-FINANCIAL-PROTOCOL.md), [V1 contracts](../../planning/05-INTERFACES.md), and [Node 22 assertions](https://nodejs.org/docs/latest-v22.x/api/assert.html). Context7 served Node 22 current docs and Mesh v2.0.0 (nearest indexed release); the address helper was additionally inspected/executed in installed 2.0.1. No dependency or shared schema changed.
