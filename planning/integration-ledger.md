@@ -559,6 +559,84 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "LEDGER-BATCH-PR18",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "branch": "foundation/f0",
+  "baseSha": "68e03e417ebff5275818eb1bdbf5efc38c1d90b7",
+  "headSha": "bf88bcf5a866be24b9dd0dfb548be7f811bd5fdf",
+  "headTree": "f66259e4e4adf5eda77aa6956d21f0d688a54259",
+  "prNumber": 18,
+  "state": "PASSED",
+  "mergedSha": "b81284b22f208b0d32a7312824db1480759a46d0",
+  "mergedTree": "f66259e4e4adf5eda77aa6956d21f0d688a54259",
+  "mergedAtUTC": "2026-12-10T19:56:20Z",
+  "mergeEvidence": "Merged by integral-830 on technical lead authorization through the SETUP section 4 queue; parents 68e03e4 and the head; merged tree equals the head tree. Docs tier; no strict trigger path.",
+  "standingInstructions": "CI0 pending until E07's corrected implementation passes acceptance. E01 may prepare the carried 28-byte credential-length correction with regressions, but must not publish G1 before CI0 passes. OQ-E01-1 stays open pending the reviewed E03 compatibility decision. E02 and E03 worktrees preserved until their usage limits reset. H1 devnet available for the next authorized acceptance window."
+}
+```
+
+```json
+{
+  "id": "E06-SUPPLEMENTAL-STRICT-83a9f5d",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "host": "H1",
+  "state": "PASSED",
+  "purpose": "Supplements E06-T01 acceptance and closes the failed historical E06 Sync strict on develop 83a9f5d (two WSL2 infrastructure failures on H3, planning/progress/E06.md at Dimank92/warppact 9432d04).",
+  "testedSha": "83a9f5d051ffb36ec1f4396452da42eb0fd3f143",
+  "testedTree": "8ac8255e53f87ffa8e715db876fb387df9c4aa12",
+  "tests": "Clean isolated detached checkout (removed afterwards; no executor worktree touched). Node 22.22.0, npm 10.9.4, Aiken 1.1.24+bacbeb3, just 1.46.0, Yaci 0.12.0. Preflight: no devnet process; 10000/8080/3001/8090 free. npm ci exit 0; artifacts 30 (manifest 77011d6b…). just build then CARDANO_INIT_REQUIRE_DEVNET=1 just test 2026-12-10T20:04:56Z to 20:12:04Z PASSED exit 0: Aiken 62 checks 0 errors, foundation 15/15, inventory 174, imports 26, unit 9 + 1 devnet-deferred, smoke height 36 with 7 validators, integration 10/10 including GiftCard + Settings (376 s). Log SHA-256 963b34c4814bedd8ab630b5aa3a9de363d3b294ce7a5aec22aeeecd01b66e2bc (29,514 bytes, operator-local). Teardown verified.",
+  "limitations": "Exact-tree evidence for 83a9f5d only; not reusable for the E06 fork head f3edb27 (tree a45ade96…) or any other tree. Does not change E06-T01's recorded acceptance basis. H3 WSL2 failures are infrastructure (memory, Yaci Store lag)."
+}
+```
+
+```json
+{
+  "id": "DEP-E02-2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "requestedBy": "E02 (PR #12 comments 2026-12-10T19:18:19Z and 19:21:35Z)",
+  "approvedBy": "technical lead, 2026-12-11",
+  "change": "off-chain/engine/package.json: add dependencies @harmoniclabs/cbor 1.6.0 and blakejs 1.2.1 (both already locked at those versions, Apache-2.0 and MIT); build script becomes `tsc -p . && esbuild src/browser.ts --bundle --platform=browser --format=esm --outfile=dist/browser.bundle.js` using the root-pinned esbuild 0.27.3. package-lock.json: only packages[\"off-chain/engine\"] changed (442 entries before and after; no other version or integrity change), f61b5283… -> 504b7d156d5ecbe7fc4f3aeed070a1bd34dc3366b26aed0b4206547a78c645fd. shared/v1/manifest-v1.json 77011d6b… -> 0febcededbc0ed60801f8cfb122b7ebae88306bd1c74ce3acc17b109304ffca9 (lock hash only; aiken.lock unchanged). No export, interface or shared/v1 source change; dist stays ignored. Also registers verification/E06/E06-T02.test.mjs as E06 (PR #19 path; policy partition E06).",
+  "checks": "npm ci exit 0; artifacts 30; imports 26; inventory 177; V1 11/11; engine build exit 0; E02-T01 11/11; npm audit unchanged at 2 critical, 7 high, 9 moderate, no advisory for either new package; browser bundle 18 KB, no import/require/node: references, Node load exports addressBytes, addressKeyHash, dataToCbor, datumData, enterpriseAddress, schemas. Strict: see the PR evidence.",
+  "conditions": "All DEP-E02 audit conditions remain. Additionally: the browser bundle must stay free of Mesh core/provider and Node built-ins; E02-T02 adds a bundle check that fails on any node: or Mesh reference and a browser runtime check of witness assembly. Signature verification uses WebCrypto Ed25519 and fails closed. No local CBOR or crypto primitives.",
+  "state": "READY_FOR_REVIEW",
+  "consumers": [
+    "E02-T02"
+  ]
+}
+```
+
+```json
+{
+  "id": "E03-T01",
+  "revision": "WP-PLAN-R2",
+  "owner": "E03",
+  "host": "H1",
+  "branch": "feat/e03-x402-commerce",
+  "baseSha": "b81284b22f208b0d32a7312824db1480759a46d0",
+  "headSha": "637d9f8e13ff6c69d6837bad2125c1b883aa9d5f",
+  "headTree": "8db4cf5a216d8727f79ab16fda1fcd57905e3cf6",
+  "prNumber": 10,
+  "state": "PASSED",
+  "mergedSha": "524c198dd90ac1be71460ae1e7b4d687bcb175ab",
+  "mergedTree": "8db4cf5a216d8727f79ab16fda1fcd57905e3cf6",
+  "mergedAtUTC": "2026-12-11T04:18:51Z",
+  "tests": "E03 D11 Strict on the exact head, clean E03 worktree, H1 toolchain Node 22.22.0/npm 10.9.4/Aiken 1.1.24/just 1.46.0/Yaci 0.12.0: just build then CARDANO_INIT_REQUIRE_DEVNET=1 just test 2026-12-11T04:09:21Z to 04:16:33Z PASSED (Aiken 581 checks 0 errors, foundation 15/15, inventory 186, imports 29, artifacts 30 manifest 77011d6b…, unit 9+1 deferred, smoke height 34 with 7 validators, integration 10/10). Strict log SHA-256 e9abb5fbbdd8e733b0ee6269c05ec09bfbe635f8ab11b6dbb0563d0064d4d3ec (76,411 bytes), build log e2271edd…, task log 2a450a98… (E03-T01 14/14), verified by the lead on the operator-local files. Earlier passing run on 16d273b (tree ac4bd2d6…) not reused: different tree. Ownership 13 E03 paths (re-run by lead). Teardown verified 04:16:48Z.",
+  "review": "Lead review: closed x402 v2 exact/cardano:preprod/lovelace profile with header size, canonical base64, duplicate-key-safe parsing and fixed price/payTo; frozen 120 s quotes; payload wraps the wallet's signed attempt without constructing, signing or submitting; startLive fails closed. No blocking findings.",
+  "findings": "Low: commerce relies on hoisted @x402/* and @types/node not declared in its package.json (lead dependency request in T02). Low: empty getAddress adapter.",
+  "process": "E03 started the native devnet twice without an explicit lead window; acknowledged by the technical lead. Explicit coordinated window authorization is required before any future native devnet start.",
+  "limitations": "No x402 payment, Preprod operation, facilitator call or script-payer evidence. G4 not claimed.",
+  "consumers": [
+    "E03-T02"
+  ],
+  "nextAction": "E03-T02 released."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
