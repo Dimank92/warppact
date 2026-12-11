@@ -295,17 +295,18 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "writers-allowlist": "PASSED (PR #17 merged as 0a2f54367fea08a6934b984f4b11c7e969448e3a)",
     "e01-t02": "PASSED (PR #16 merged as 68e03e417ebff5275818eb1bdbf5efc38c1d90b7); develop freeze lifted; H1 devnet window released",
     "e03-t01": "PASSED (PR #10 merged as 524c198dd90ac1be71460ae1e7b4d687bcb175ab)",
-    "dep-e02-2": "PASSED (PR #20 merged as e8d5385a5ca49a236a3dcbd95c712a28b1087bff)"
+    "dep-e02-2": "PASSED (PR #20 merged as e8d5385a5ca49a236a3dcbd95c712a28b1087bff)",
+    "registry-e04": "PASSED (PR #23 merged as 5020f407277aae4405894ec10368f9dcf87ecbe9)"
   },
   "pr6Review": "Lead review of PR #6 head 1d105373bccfbae69ddab431fcd3503084abf7e3 (strict PASSED on base b3fd69b, log SHA-256 ded0a77f7c7e8d22e0f843cd08c96de8e7f768fe7523d584d390833632ecfe85, operator-local): no correctness or security defect. Not accepted: the head lacks the current develop and the synced tree will differ, so D11 identical-tree reuse does not apply; one strict run on the synced head is required before merge. Low/nit carried to E01-T02: vacuous handler_rejects_bad_mint_redeemer case, testkit guard should also cover validators/account.ak. Spec note for E06/E02: the account script address must never be shown as a plain deposit address. G1 and live WarpPact transactions are NOT claimed.",
   "pr10Status": "Draft. Strict at 42e6763 FAILED at literal inventory (log SHA-256 4fce3c780c76a8662378bc36f7230d64e3f9eea25b53e821b4ab09bb9a871995); devnet phase NOT_RUN. Requires step 2, sync and a fresh strict run at step 4.",
   "queuedAfterPr6": [
-    "Lead PR: REGISTRY-E04 + ledger (strict required: package.json/lock)",
+    "E04 PR #22: sync, E04-T01 G3 strict window",
     "E06 PR #19: sync, Sync checks, strict",
     "E07 PR #14 (CI0): R1-R3 fixes, final strict, bootstrap",
-    "E04 PR #22: E04-T01 G3 strict window",
-    "E02 PR #21: E02-T02 after compiler decision",
-    "E01-T03: waits for CI0"
+    "E02 PR #21: E02-T02 (skipLibCheck approved) when resumed",
+    "E01-T03: waits for CI0",
+    "Lead ledger increment (pending on foundation/f0)"
   ],
   "revisedOrder": "Lead-approved after step 3: PR #13 (DEP-E02) strict and merge before E03 PR #10; PR #11 remains queued for separate latest-base revalidation."
 }
@@ -653,13 +654,14 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "id": "E02-T02-COMPILER",
   "revision": "WP-PLAN-R2",
   "owner": "lead",
-  "state": "READY_FOR_REVIEW",
+  "state": "PASSED",
   "raisedBy": "E02, PR #21 body (head b4fe947)",
   "finding": "Lead reproduction on b4fe947 in a clean detached checkout (npm ci, V1 built, `tsc -p off-chain/engine --noEmit`): 16 errors, all inside node_modules/@cardano-sdk/{core,crypto,util} declaration files (missing lodash/pouchdb/CML types, type-fest incompatibility); 0 errors in E02 source. With --skipLibCheck: 0 errors (esModuleInterop not needed).",
   "proposal": "Scaffold-equivalent library-check exception: E02 adds \"skipLibCheck\": true to its own off-chain/engine/tsconfig.json (E02-owned), matching the cardano-init scaffold off-chain/tsconfig.json. Third-party .d.ts files only; E02 sources stay under the lead base config strict mode. tsconfig.base.json unchanged; no @types/* additions or type-fest overrides, which would be unapproved dependency changes. Pending technical lead approval.",
   "consumers": [
     "E02-T02"
-  ]
+  ],
+  "decision": "DECISION-E02-SKIPLIBCHECK"
 }
 ```
 
@@ -668,16 +670,25 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "id": "REGISTRY-E04",
   "revision": "WP-PLAN-R2",
   "owner": "lead",
-  "state": "READY_FOR_REVIEW",
+  "state": "PASSED",
   "requestedBy": "E04, PR #22 body",
   "change": "Registers 16 E04 paths (partition agrees): off-chain/gateway/migrations/001-initial.sql; off-chain/gateway/src/{auth,main,operations,owner-activity,reconcile,server,signer-ipc,signer-worker,store}.ts; verification/E04/{E04-T01,E04-T02,E04-T03}.test.mjs; verification/E04/{crash-harness,fixture-server,fixtures}.mjs. off-chain/gateway/package.json gains devDependency @types/node 22.20.8 (already locked); lock changes only packages[\"off-chain/gateway\"] (442 entries before and after); manifest lock hash refreshed. node:sqlite (D06 SQLite) is built into the pinned Node 22.22.0 without a flag (stability: experimental, prints a warning); no new third-party package.",
-  "deferred": "@warppact/engine 0.1.0 (E04-T02) and @warppact/commerce 0.1.0 (E04-T03) are allowed by the plan 07 import direction but put the DEP-E02 Mesh audit findings on the gateway runtime path. Declare them in the E04-T02 and E04-T03 dependency batches after explicit technical lead approval of that audit exposure; not needed for E04-T01.",
+  "deferred": "Superseded by DECISION-E04-GATEWAY-DEPS.",
   "coordination": "E04 syncs develop after this PR merges, before PR #14 (CI0) lands; E04-T01 G3 strict needs an explicit lead window; target H24 2026-12-11T12:00Z (17:30 IST).",
   "consumers": [
     "E04-T01",
     "E04-T02",
     "E04-T03"
-  ]
+  ],
+  "baseSha": "e8d5385a5ca49a236a3dcbd95c712a28b1087bff",
+  "headSha": "3b3131ef6391fe7068ac3524849e25d6fb9814d8",
+  "headTree": "cab0ea6f853d3d3e96d1c23b01726534730f9a73",
+  "prNumber": 23,
+  "mergedSha": "5020f407277aae4405894ec10368f9dcf87ecbe9",
+  "mergedTree": "cab0ea6f853d3d3e96d1c23b01726534730f9a73",
+  "mergedAtUTC": "2026-12-11T04:48:40Z",
+  "tests": "Clean detached checkout, H1, Node 22.22.0/npm 10.9.4/Aiken 1.1.24/just 1.46.0/Yaci 0.12.0: npm ci, artifacts 30 (manifest 8027dc7f…), inventory 186, imports 29, audit unchanged, just build, foundation 15/15, V1+E02-T01+E03-T01 36/36 (log 0b00baf8…). Strict in the authorized exclusive window 2026-12-11T04:40:13Z to 04:47:29Z PASSED exit 0 (581 Aiken checks, integration 10/10, smoke height 35); log SHA-256 663e5729a085aab8602406ebe1995d2bff633f69fd97d0e3981ac93cbee82e2e (77,542 bytes). Merged tree equals tested tree (D11 reuse). Teardown verified.",
+  "nextAction": "E04 syncs develop (npm ci) before PR #14; G3 strict needs an explicit lead window."
 }
 ```
 
@@ -705,6 +716,39 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "headSha": "08c9567c88d298dc4631e346e61351c267f5c7ca",
   "status": "Round 2 posted 2026-12-11T04:12:58Z. Resolved: C2, C4, C5 (pins verified against tags), C6; C3 partial. Open: R1 High (head npm ci before trusted checks in the same job), R2 Medium (PR author id unchecked), R3 Medium (BOOTSTRAP_UNTRUSTED fallback can pass), R4 Low (persist-credentials). No Actions runs exist in the repository; org Actions policy unreadable with the lead token (technical lead to check as org admin). Bootstrap: fix R1-R3, local strict on latest develop, SETUP section 4 local-verified merge, trusted push run on develop, positive and negative canary PRs, ruleset requiring ci-required; CI0 PASSED only after those are verified.",
   "nextAction": "E07 corrected candidate."
+}
+```
+
+```json
+{
+  "id": "DECISION-E02-SKIPLIBCHECK",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "approvedBy": "technical lead, 2026-12-11",
+  "state": "PASSED",
+  "decision": "Approve \"skipLibCheck\": true exclusively in off-chain/engine/tsconfig.json (E02-owned) to address the upstream @cardano-sdk/Mesh declaration incompatibilities reported in PR #21.",
+  "rationale": "Lead reproduction on E02 head b4fe947: 16 tsc errors, all in node_modules/@cardano-sdk/{core,crypto,util} .d.ts files; 0 in E02 source; 0 with skipLibCheck. Matches the cardano-init scaffold off-chain/tsconfig.json setting.",
+  "conditions": "Strict application-source checking (tsconfig.base.json strict) and all runtime validation retained. No root or base configuration change, no blanket suppression (no @ts-ignore/any-casting to silence errors), no unapproved dependency or @types additions or upgrades, no weakened tests. E02 implements it in its own session when it resumes; the lead does not touch the E02 worktree or implementation.",
+  "consumers": [
+    "E02-T02"
+  ]
+}
+```
+
+```json
+{
+  "id": "DECISION-E04-GATEWAY-DEPS",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "approvedBy": "technical lead, 2026-12-11",
+  "state": "PASSED",
+  "decision": "Architectural approval: off-chain/gateway may declare @warppact/engine 0.1.0 for E04-T02 and @warppact/commerce 0.1.0 for E04-T03, each subject to that task's existing predecessor gates. Neither dependency is introduced during E04-T01.",
+  "conditions": "All DEP-E02 audit conditions preserved (no Mesh UTxORPC provider; restricted Blockfrost/Yaci providers or global fetch; no Mesh core/provider in browser entries; bundle checks). Restricted provider selection, signer isolation (privileged signer process, no engine-gateway import inversion) and browser import boundaries preserved. A renewed dependency reachability assessment of the audit findings on the gateway runtime path is required before live integration (G5) and before release (G8). This is architectural approval, not acceptance of unresolved exploitable vulnerabilities. Manifest and lock changes stay lead-owned and satisfy D11 (strict on the exact head).",
+  "consumers": [
+    "E04-T02",
+    "E04-T03",
+    "E07 release audit"
+  ]
 }
 ```
 
