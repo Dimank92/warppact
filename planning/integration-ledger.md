@@ -799,7 +799,7 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "decision": "Approved for a single manual run by the human operator as root on H1 from a clean detached checkout of d134063. No agent executes sudo.",
   "acceptance": "failures: 0 with 12 PASS; post platform, users, IPC group, printed script SHA-256 (must equal d15b338f…) and full output on PR #24. G3 remains NOT CLAIMED until the lead reviews that evidence.",
   "operatorRun": {
-    "by": "human operator (technical lead), H1, 2026-12-11 ~05:48Z; no agent executed sudo",
+    "by": "human operator (technical lead), H1, output file written 2026-12-11T05:18:37Z; no agent executed sudo",
     "commit": "d134063e0151a0fffec8dabc4e0d3b2d6fe3843d (clean detached checkout; npm ci and just build passed)",
     "scriptSha256": "d15b338f616b5e6144207ad51a0b8df7c6b51e6ea7cdff0b7e4637cb95a93a21 (printed by the script; matches review)",
     "result": "12/12 PASS, failures: 0, exit 0 (operator-reported), control=0. DENIED: agent reads delegate key, IPC secret, gateway database, token hashing key; agent connects to signer; agent reads signer and gateway environment; gateway reads delegate key; signer reads gateway database. ALLOWED: gateway reads IPC secret; gateway signs through socket; signer reads delegate key.",
