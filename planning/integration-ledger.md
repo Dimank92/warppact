@@ -918,6 +918,40 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "HANDOFF-B09-E02-E03",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "kind": "single-writer model handoff (B09: transfer one writer)",
+  "authorizedBy": "technical lead, 2026-12-11",
+  "reason": "Codex quota exhausted for E02 and E03.",
+  "transfer": "Previous Codex writers for E02 and E03 are stopped by the lead. Claude Code continues as the sole writer under the same executor identities, branches, worktrees, ownership boundaries and assignments. At no time may both writers be active on a branch or worktree.",
+  "checkpoint": {
+    "E02": {
+      "branch": "feat/e02-wallet-engine",
+      "worktree": "$HOME/warppact-work/wt/E02",
+      "localHead": "b4fe94703f22e65012b2f97dc49ce5572e12c1cb",
+      "remoteHead": "b4fe94703f22e65012b2f97dc49ce5572e12c1cb",
+      "pr": "#21 (draft)",
+      "workingTree": "0 staged, 2 modified, 3 untracked files present and preserved (counts only; not inspected by the lead)"
+    },
+    "E03": {
+      "branch": "feat/e03-x402-commerce",
+      "worktree": "$HOME/warppact-work/wt/E03",
+      "localHead": "637d9f8e13ff6c69d6837bad2125c1b883aa9d5f",
+      "remoteHead": "637d9f8e13ff6c69d6837bad2125c1b883aa9d5f",
+      "pr": "none open (E03-T01 merged via #10)",
+      "workingTree": "clean"
+    }
+  },
+  "preservation": "All commits, staged and uncommitted work, PRs and progress records are preserved; no reset, stash, clean, rebase, force-push or reimplementation of completed work. The replacement writers reconcile their own local checkpoints (progress record, branch, worktree state) before implementing and resume from the last evidence-backed checkpoint.",
+  "unchanged": "Dependency decisions (DEP-E02 audit conditions, DECISION-E02-SKIPLIBCHECK, DECISION-E04-GATEWAY-DEPS, REGISTRY-E05), acceptance gates, D11 tiers, ownership, devnet window rule (explicit lead authorization before any native devnet startup) and lead-only merge authority are unchanged.",
+  "notAffected": "E04, E05 (active), E06 and E07 (managed by the E06/E07 operator) are not interrupted."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
