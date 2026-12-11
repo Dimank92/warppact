@@ -16,7 +16,7 @@ export interface ConstructionProvider extends AccountProvider {
   resolve(refs:string[]):Promise<Utxo[]>;
   verifyCreation(descriptor:Descriptor):Promise<boolean>;
   submit?(signedCborHex:string):Promise<string>;
-  observe?(txId:string,stateRef:string):Promise<Observation>;
+  observe?(txId:string,stateRef:string,validToSlot:string|null):Promise<Observation>;
 }
 export type RuntimeOptions={ownerKeyHash:string;provider:ConstructionProvider;scripts:ScriptSource;descriptors:Descriptor[];clock:()=>bigint;
   signer:Pick<WalletPort,'authorizePay'>|null;delegateFunds:{feeRefs:string[];collateralRef:string}|null;
@@ -31,7 +31,7 @@ function paymentKey(address:string):string {
 }
 export function createEngineRuntime(options:RuntimeOptions) {
   enterpriseAddress(options.ownerKeyHash);
-  const descriptors=new Map<string,Descriptor>(),built=new Map<string,BuiltContext>(),previews=new Map<string,Preview>();
+  const descriptors=new Map<string,Descriptor>(),built=new Map<string,BuiltContext>(),previews=new Map<string,Preview>(),attempts=new Map<string,{inputRef:string;validToSlot:string}>();
   for (const input of options.descriptors) {
     const d=structuredClone(schemas.descriptor.parse(input));
     if (d.ownerKeyHash!==options.ownerKeyHash || descriptors.has(d.accountId)) fail('INVALID_INPUT','Owner descriptor scope mismatch');
@@ -158,7 +158,7 @@ export function createEngineRuntime(options:RuntimeOptions) {
     const signer=options.signer;if(!signer)return fail('PROVIDER_UNAVAILABLE','Delegate signer is unavailable');
     let attempt:SignedAttempt;try{attempt=schemas.signedAttempt.parse(await signer.authorizePay(structuredClone(draft),structuredClone(preview)));}catch(error){if(error instanceof ContractError)throw error;return fail('SIGN_DENIED','Delegate signing refused');}
     const verified=await verifySigned(item,attempt.signedCborHex);if(!equal(attempt,verified))fail('SIGN_DENIED','Signer returned inconsistent transaction identity');
-    item.signed=verified;return structuredClone(verified);
+    item.signed=verified;if(attempts.size>=4096)attempts.delete(attempts.keys().next().value!);attempts.set(verified.txId,{inputRef:verified.inputRef,validToSlot:verified.validToSlot});return structuredClone(verified);
   },async submitDirect(input){
     const attempt=schemas.signedAttempt.parse(input),item=[...built.values()].find(c=>equal(c.signed,attempt));
     if(!item || item.preview?.intent.kind!=='direct')return fail('SCOPE_DENIED','Direct submission requires this engine’s direct payment attempt');
@@ -170,7 +170,13 @@ export function createEngineRuntime(options:RuntimeOptions) {
     catch{return fail('RECONCILE_REQUIRED','Submission outcome is unknown; retain the original attempt');}
   },async observe(txId,stateRef){
     parameterData(options.ownerKeyHash,stateRef);if(!/^[0-9a-f]{64}$/.test(txId))fail('INVALID_INPUT','Invalid transaction identity');
-    if(!options.provider.observe)fail('PROVIDER_UNAVAILABLE','Chain observation is unavailable');return schemas.observation.parse(await safe(()=>options.provider.observe!(txId,stateRef)));
+    // validToSlot is known only for attempts this process authorized; otherwise expiry cannot be
+    // proven, so the observation stays unseen/unknown and E04 holds the reservation (fail-safe).
+    const attempt=attempts.get(txId)??null;if(attempt && attempt.inputRef!==stateRef)fail('INVALID_INPUT','Observation input does not match the attempt');
+    if(!options.provider.observe)fail('PROVIDER_UNAVAILABLE','Chain observation is unavailable');
+    const observation=schemas.observation.parse(await safe(()=>options.provider.observe!(txId,stateRef,attempt?.validToSlot??null)));
+    if(BigInt(observation.depth)>0n !== ['included','conflicting','expiredUnspent'].includes(observation.kind))fail('PROVIDER_UNAVAILABLE','Inconsistent chain observation');
+    return observation;
   }};
   return {owner,wallet,discover,async descriptorForDraft(draft:Draft){const item=lookup(draft);if(!item.descriptor)return fail('SCOPE_DENIED','Only this runtime’s Create draft has a descriptor');return structuredClone(item.descriptor);},
     async health(){try{const h=await options.provider.health();return h.ready===true&&h.genesisHash===options.provider.genesisHash;}catch{return false;}}};

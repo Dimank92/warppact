@@ -218,3 +218,41 @@ test('fresh owner runtime discovers descriptors without gateway state and refuse
   unspent=false;await assert.rejects(runtime.owner.build(request),{code:'STALE_STATE'});unspent=true;
   created=false;await assert.rejects(runtime.discover(imported),{code:'NOT_CONFIRMED'});
 });
+
+test('observe gives E04 evidence: view slot when unseen, confirmation depth for inclusion, conflict and expiry',async()=>{
+  const {createBlockfrostProvider}=await import('../../off-chain/engine/dist/blockfrost.js');
+  const chain=fixtures.fakeChain(),provider=createBlockfrostProvider({...chain.profile,fetch:chain.fetch});
+  const address=v.enterpriseAddress('55'.repeat(28)),ada=q=>[{unit:'lovelace',quantity:q}];
+  const T='7a'.repeat(32),S='aa'.repeat(32),stateRef=S+'#0';
+  chain.block(10);chain.addTx({hash:S,outputs:[{address,amount:ada('105000000')}]});chain.block(20);
+  const seen=async(ref=stateRef,validTo=null,tx=T)=>{const o=await provider.observe(tx,ref,validTo);return [o.kind,o.depth,o.point.slot];};
+  assert.deepEqual(await seen(stateRef,'40'),['unseen','0','20']);
+  chain.mempool.add(T);assert.deepEqual(await seen(stateRef,'40'),['inMempool','0','20']);chain.mempool.delete(T);
+  assert.deepEqual(await seen(stateRef,'15'),['expiredUnspent','1','20']);
+  chain.block(25);assert.deepEqual(await seen(stateRef,'15'),['expiredUnspent','2','25']);
+  assert.deepEqual(await seen(stateRef,'26'),['unseen','0','25']);
+  assert.deepEqual(await seen(stateRef,null),['unseen','0','25'],'expiry is never inferred without the attempt validity');
+  chain.block(30);chain.addTx({hash:'cf'.repeat(32),inputs:[{ref:stateRef}],outputs:[{address,amount:ada('1000000')}]});
+  assert.deepEqual(await seen(stateRef,'15'),['conflicting','1','30']);
+  chain.block(31);assert.deepEqual(await seen(stateRef,'15'),['conflicting','2','31']);
+  const S2='ab'.repeat(32);chain.addTx({hash:S2,outputs:[{address,amount:ada('5000000')}]});chain.block(40);
+  chain.addTx({hash:T,inputs:[{ref:S2+'#0'}],outputs:[{address:v.enterpriseAddress('33'.repeat(28)),amount:ada('3000000')}]});
+  const once=await provider.observe(T,S2+'#0','99');assert.deepEqual([once.kind,once.depth,once.success],['included','1',true]);
+  chain.block(41);const twice=await provider.observe(T,S2+'#0','99');
+  assert.deepEqual([twice.kind,twice.depth,twice.outputs[0].lovelace],['included','2','3000000']);
+  assert.deepEqual(await seen('bd'.repeat(32)+'#0','15','7c'.repeat(32)),['unknown','0','41']);
+  const S3='ac'.repeat(32);chain.addTx({hash:S3,outputs:[{address,amount:ada('5000000')}]});chain.txs.get(S3).outputs[0].consumed_by_tx='7b'.repeat(32);
+  assert.deepEqual(await seen(S3+'#0','15','7b'.repeat(32)),['unknown','0','41'],'own spend not yet visible is not evidence');
+});
+
+test('runtime observe passes only authorized validity, checks the input and rejects inconsistent evidence',async()=>{
+  const calls=[];let reply={kind:'unseen',point:f.account.point,depth:'0',success:null,outputs:[]};
+  const provider={network:'devnet',genesisHash:'cc'.repeat(32),async health(){return {ready:true,genesisHash:'cc'.repeat(32)};},
+    async observe(txId,stateRef,validTo){calls.push(validTo);return structuredClone(reply);}};
+  const runtime=e.createEngineRuntime({ownerKeyHash:f.ownerKeyHash,provider,scripts:{},clock:()=>f.fixtureClock,descriptors:[],signer:null,delegateFunds:null});
+  assert.equal((await runtime.wallet.observe('7a'.repeat(32),f.stateRef)).kind,'unseen');assert.deepEqual(calls,[null]);
+  reply={...reply,depth:'1'};await assert.rejects(runtime.wallet.observe('7a'.repeat(32),f.stateRef),{code:'PROVIDER_UNAVAILABLE'});
+  reply={kind:'conflicting',point:f.account.point,depth:'0',success:null,outputs:[]};
+  await assert.rejects(runtime.wallet.observe('7a'.repeat(32),f.stateRef),{code:'PROVIDER_UNAVAILABLE'});
+  await assert.rejects(runtime.wallet.observe('bad',f.stateRef),{code:'INVALID_INPUT'});
+});

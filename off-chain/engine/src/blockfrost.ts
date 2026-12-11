@@ -152,6 +152,14 @@ export function createBlockfrostProvider(config:BlockfrostConfig):ConstructionPr
     if(hash(result.hash)!==txId || !Array.isArray(result.inputs) || result.inputs.length>256 || !Array.isArray(result.outputs) || result.outputs.length>256)return unavailable();
     return result;
   }
+  async function blocksSince(anchor:Block,slot:bigint):Promise<bigint> {
+    const rows=await request('/blocks/'+anchor.hash+'/previous?count=100');
+    if(!Array.isArray(rows) || rows.length>100)return unavailable();
+    const blocks=rows.map(block).sort((a,b)=>a.height<b.height?-1:a.height>b.height?1:0);
+    if(blocks.some((b,i)=>b.height!==anchor.height-BigInt(blocks.length-i)))return unavailable();
+    let depth=1n;for(let i=blocks.length-1;i>=0 && blocks[i].slot>=slot;i--)depth++;
+    return depth;
+  }
   function descriptor(input:Descriptor):Descriptor {
     const d=schemas.descriptor.parse(input);if(!d.accountId.startsWith(profile.network+':') || d.genesisHash!==profile.genesisHash)mismatch();return d;
   }
@@ -195,10 +203,28 @@ export function createBlockfrostProvider(config:BlockfrostConfig):ConstructionPr
       await finish(anchor);return true;},
     async submit(hex){if(!/^(?:[0-9a-f]{2})+$/.test(hex) || hex.length>131072)throw new ContractError('INVALID_INPUT','Invalid signed transaction');await identity();
       return hash(await request('/tx/submit',{method:'POST',contentType:profile.network==='devnet'?'text/plain':'application/cbor',body:profile.network==='devnet'?hex:new Uint8Array(Buffer.from(hex,'hex'))}));},
-    async observe(txId,stateRef){hash(txId);parameterData('11'.repeat(28),stateRef);const anchor=await begin(),tx=await canonicalTx(txId,anchor,true);
-      if(!tx){await finish(anchor);return {kind:'unknown',point:point(anchor),depth:'0',success:null,outputs:[]};}
-      const data=await txUtxos(txId),success=tx.info.valid_contract as boolean,outputs=(data.outputs as unknown[]).filter(raw=>record(raw).collateral===(success?false:true)).map(raw=>indexed(utxo(raw,txId))).sort((a,b)=>Number(BigInt(a.index)-BigInt(b.index)));
-      if(new Set(outputs.map(out=>out.index)).size!==outputs.length)return unavailable();await finish(anchor);
-      return schemas.observation.parse({kind:'included',point:point(anchor),depth:tx.depth.toString(),success,outputs}) as Observation;}
+    // Observation semantics relied on by E04 reconciliation: point is the current canonical view;
+    // depth counts confirmations of the evidence (inclusion, conflicting spend, or blocks at or after
+    // the attempt's invalid-hereafter slot while its input stayed unspent); unseen carries the view slot.
+    async observe(txId,stateRef,validToSlot){hash(txId);parameterData('11'.repeat(28),stateRef);if(validToSlot!==null)parseQuantity(validToSlot);
+      const anchor=await begin(),view=point(anchor),tx=await canonicalTx(txId,anchor,true);
+      const evidence=async(kind:Observation['kind'],depth:bigint):Promise<Observation>=>{await finish(anchor);return {kind,point:view,depth:depth.toString(),success:null,outputs:[]};};
+      if(tx){const data=await txUtxos(txId),success=tx.info.valid_contract as boolean,outputs=(data.outputs as unknown[]).filter(raw=>record(raw).collateral===(success?false:true)).map(raw=>indexed(utxo(raw,txId))).sort((a,b)=>Number(BigInt(a.index)-BigInt(b.index)));
+        if(new Set(outputs.map(out=>out.index)).size!==outputs.length)return unavailable();await finish(anchor);
+        return schemas.observation.parse({kind:'included',point:view,depth:tx.depth.toString(),success,outputs}) as Observation;}
+      const [source,index]=stateRef.split('#');
+      if(!await canonicalTx(source,anchor,true))return evidence('unknown',0n);
+      const raw=((await txUtxos(source)).outputs as unknown[]).find(row=>String(whole(record(row).output_index))===index);
+      if(!raw)return evidence('unknown',0n);
+      const row=record(raw),consumer=row.consumed_by_tx;
+      if(consumer!==null && consumer!==undefined) {
+        const spender=hash(consumer),conflict=spender===txId?null:await canonicalTx(spender,anchor,true);
+        return conflict?evidence('conflicting',conflict.depth):evidence('unknown',0n);
+      }
+      const input=utxo(row,source);
+      if(!(await list(input.address)).some(value=>ref(utxo(value))===stateRef))return evidence('unknown',0n);
+      if(validToSlot!==null && anchor.slot>=BigInt(validToSlot))return evidence('expiredUnspent',await blocksSince(anchor,BigInt(validToSlot)));
+      let pending=false;try{pending=await request('/mempool/'+txId,{optional:true})!==null;}catch{pending=false;}
+      return evidence(pending?'inMempool':'unseen',0n);}
   };
 }
