@@ -70,7 +70,7 @@ test('slot validity uses the injected era and an upper time strictly below expir
 
 test('offline_gateway_recovery: owner handler authenticates independently and builds canonical Close',async()=>{
   const origin='http://127.0.0.1:8522',code='ab'.repeat(32);
-  const handler=e.createOwnerHandler({origin,operatorCode:code,owner:f.createOwnerFixture('fixture'),descriptors:[descriptor],clock:()=>f.fixtureClock});
+  const handler=e.createOwnerHandler({origin,operatorCode:code,ownerKeyHash:f.ownerKeyHash,owner:f.createOwnerFixture('fixture'),descriptors:[descriptor],clock:()=>f.fixtureClock});
   const request=(path,method='GET',body,cookie)=>new Request(origin+path,{method,headers:{host:'127.0.0.1:8522',origin,
     ...(body?{'content-type':'application/json'}:{}),...(cookie?{cookie}:{})},...(body?{body:JSON.stringify(body)}:{})});
   assert.equal((await handler(request('/owner/v1/accounts'))).status,401);
@@ -93,7 +93,7 @@ test('offline_gateway_recovery: owner handler authenticates independently and bu
 test('owner boundary rejects expired sessions and redacts unavailable providers',async()=>{
   const origin='http://127.0.0.1:8522',code='ab'.repeat(32);let now=f.fixtureClock;
   const owner={...f.createOwnerFixture('fixture'),async read(){throw new Error('secret-provider-sentinel');}};
-  const handler=e.createOwnerHandler({origin,operatorCode:code,owner,descriptors:[descriptor],clock:()=>now});
+  const handler=e.createOwnerHandler({origin,operatorCode:code,ownerKeyHash:f.ownerKeyHash,owner,descriptors:[descriptor],clock:()=>now});
   const pair=()=>new Request(origin+'/owner/v1/session',{method:'POST',headers:{host:'127.0.0.1:8522',origin,'content-type':'application/json'},body:JSON.stringify({code})});
   const session=await handler(pair());const cookie=session.headers.get('set-cookie').split(';')[0];
   const read=()=>new Request(origin+'/owner/v1/accounts/'+encodeURIComponent(f.accountId),{headers:{host:'127.0.0.1:8522',cookie}});
@@ -101,4 +101,20 @@ test('owner boundary rejects expired sessions and redacts unavailable providers'
   const text=await unavailable.text();assert.match(text,/PROVIDER_UNAVAILABLE/);assert.doesNotMatch(text,/sentinel/);
   now+=600000n;assert.equal((await handler(read())).status,401);
   const foreign=pair();foreign.headers.set('host','foreign.invalid');assert.equal((await handler(foreign)).status,403);
+});
+
+test('owner pairing is one-time and cannot register an unapproved descriptor or creation owner',async()=>{
+  const origin='http://127.0.0.1:8522',code='ab'.repeat(32);let discovered=0;
+  const handler=e.createOwnerHandler({origin,operatorCode:code,ownerKeyHash:f.ownerKeyHash,owner:f.createOwnerFixture('fixture'),
+    descriptors:[descriptor],clock:()=>f.fixtureClock,async discover(){discovered++;return f.account;}});
+  const post=(path,input,cookie)=>new Request(origin+path,{method:'POST',headers:{host:'127.0.0.1:8522',origin,
+    'content-type':'application/json',...(cookie?{cookie}:{})},body:JSON.stringify(input)});
+  const session=await handler(post('/owner/v1/session',{code}));assert.equal(session.status,200);
+  const cookie=session.headers.get('set-cookie').split(';')[0];
+  assert.equal((await handler(post('/owner/v1/session',{code}))).status,401);
+  assert.equal((await handler(post('/owner/v1/descriptors',{...descriptor,seedRef:'ee'.repeat(32)+'#0'},cookie))).status,403);
+  assert.equal(discovered,0);
+  const create={descriptor:null,ownerAction:{kind:'Create',ownerKeyHash:f.delegateKeyHash,seedRef:f.seedRef,principal:'1',reserve:'5000000'},
+    walletUtxos:['80'],changeAddress:v.enterpriseAddress(f.delegateKeyHash),collateralUtxos:['80']};
+  assert.equal((await handler(post('/owner/v1/build',create,cookie))).status,403);
 });

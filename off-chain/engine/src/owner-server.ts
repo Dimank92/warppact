@@ -1,7 +1,7 @@
-import {ContractError,HTTP_STATUS,parseJson,schemas,sha256,type Account,type Descriptor,type Draft,type OwnerPort} from '@warppact/v1';
+import {ContractError,enterpriseAddress,HTTP_STATUS,parseJson,schemas,sha256,type Account,type Descriptor,type Draft,type OwnerPort} from '@warppact/v1';
 
 export type OwnerHandlerOptions={
-  origin:string;operatorCode:string;owner:OwnerPort;descriptors:Descriptor[];clock:()=>bigint;
+  origin:string;operatorCode:string;ownerKeyHash:string;owner:OwnerPort;descriptors:Descriptor[];clock:()=>bigint;
   discover?:(descriptor:Descriptor)=>Promise<Account>;
   descriptorForDraft?:(draft:Draft)=>Promise<Descriptor>;
 };
@@ -11,12 +11,15 @@ export function createOwnerHandler(options:OwnerHandlerOptions):(request:Request
   const origin=new URL(options.origin);
   if (origin.origin!==options.origin || origin.protocol!=='http:' || origin.hostname!=='127.0.0.1' ||
       !/^[0-9a-f]{64}$/.test(options.operatorCode)) throw new ContractError('INVALID_INPUT','Invalid local owner service configuration');
+  enterpriseAddress(options.ownerKeyHash);
   const descriptors=new Map(options.descriptors.map(input=>{const d=structuredClone(schemas.descriptor.parse(input));return [d.accountId,d];}));
-  const sessions=new Map<string,bigint>();
+  if ([...descriptors.values()].some(d=>d.ownerKeyHash!==options.ownerKeyHash)) throw new ContractError('INVALID_INPUT','Owner descriptor scope mismatch');
+  const sessions=new Map<string,{expires:bigint;descriptors:Map<string,Descriptor>}>();
   const encoder=new TextEncoder();
   const pairKey=crypto.subtle.generateKey({name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
   const pairProof=pairKey.then(key=>crypto.subtle.sign('HMAC',key,encoder.encode(options.operatorCode)));
-  let attempts=0,resetAt=0n;
+  let attempts=0,resetAt=0n,paired=false;
+  const sameDescriptor=(left:Descriptor|undefined,right:Descriptor)=>!!left && Object.keys(left).every(key=>left[key as keyof Descriptor]===right[key as keyof Descriptor]);
   const json=(value:unknown,status=200,extra:Record<string,string>={})=>new Response(JSON.stringify(value),{status,headers:{
     'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',
     'x-frame-options':'DENY','referrer-policy':'no-referrer','content-security-policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'",...extra}});
@@ -32,6 +35,7 @@ export function createOwnerHandler(options:OwnerHandlerOptions):(request:Request
       if (url.origin!==origin.origin || request.headers.get('host')!==origin.host ||
           request.method==='POST' && request.headers.get('origin')!==origin.origin) throw denied();
       if (request.method==='POST' && url.pathname==='/owner/v1/session') {
+        if (paired) throw new ContractError('UNAUTHENTICATED','Owner pairing refused');
         const now=options.clock();
         if (now>=resetAt) {attempts=0;resetAt=now+60000n;}
         if (++attempts>5) throw new ContractError('BUSY','Owner pairing temporarily unavailable');
@@ -40,40 +44,44 @@ export function createOwnerHandler(options:OwnerHandlerOptions):(request:Request
         if (typeof code!=='string' || code.length>128 || !await crypto.subtle.verify('HMAC',await pairKey,await pairProof,encoder.encode(code))) {
           throw new ContractError('UNAUTHENTICATED','Owner pairing refused');
         }
-        for (const [token,expiry] of sessions) if (expiry<=now) sessions.delete(token);
-        if (sessions.size>=8) throw new ContractError('BUSY','Owner session limit reached');
-        const token=randomToken();sessions.set(await sha256(token),now+600000n);
+        if (paired) throw new ContractError('UNAUTHENTICATED','Owner pairing refused');
+        paired=true;
+        const token=randomToken();sessions.set(await sha256(token),{expires:now+600000n,descriptors:new Map(descriptors)});
         return json({ready:true},200,{'set-cookie':`wp_owner=${token}; HttpOnly; SameSite=Strict; Path=/owner/v1; Max-Age=600`});
       }
       const cookies=(request.headers.get('cookie')??'').split(';').map(part=>part.trim()).filter(part=>part.startsWith('wp_owner='));
       const token=cookies.length===1?cookies[0].slice(9):'';
-      if (!/^[0-9a-f]{64}$/.test(token) || (sessions.get(await sha256(token))??0n)<=options.clock()) {
+      const session=/^[0-9a-f]{64}$/.test(token)?sessions.get(await sha256(token)):undefined;
+      if (!session || session.expires<=options.clock()) {
         throw new ContractError('UNAUTHENTICATED','Owner session required');
       }
-      if (request.method==='GET' && url.pathname==='/owner/v1/accounts') return json([...descriptors.values()]);
+      if (request.method==='GET' && url.pathname==='/owner/v1/accounts') return json([...session.descriptors.values()]);
       const accountPath=/^\/owner\/v1\/accounts\/([^/]+)$/.exec(url.pathname);
       if (request.method==='GET' && accountPath) {
-        const id=decodeURIComponent(accountPath[1]);if (!descriptors.has(id)) throw denied();
+        const id=decodeURIComponent(accountPath[1]);if (!session.descriptors.has(id)) throw denied();
         return json(schemas.account.parse(await options.owner.read(id)));
       }
       if (request.method==='POST' && url.pathname==='/owner/v1/descriptors') {
         const descriptor=schemas.descriptor.parse(await body(request));
+        if (!sameDescriptor(session.descriptors.get(descriptor.accountId),descriptor)) throw denied();
         if (!options.discover) throw new ContractError('PROVIDER_UNAVAILABLE','Descriptor discovery is unavailable');
         const account=schemas.account.parse(await options.discover(descriptor));
         if (account.accountId!==descriptor.accountId || account.ownerKeyHash!==descriptor.ownerKeyHash) throw denied();
-        descriptors.set(descriptor.accountId,structuredClone(descriptor));return json(account);
+        return json(account);
       }
       if (request.method==='POST' && url.pathname==='/owner/v1/descriptor-candidate') {
         const draft=schemas.draft.parse(await body(request));
         if (!options.descriptorForDraft) throw new ContractError('PROVIDER_UNAVAILABLE','Descriptor export is unavailable');
-        return json(schemas.descriptor.parse(await options.descriptorForDraft(draft)));
+        const descriptor=schemas.descriptor.parse(await options.descriptorForDraft(draft));
+        if (descriptor.ownerKeyHash!==options.ownerKeyHash || descriptor.seedRef!==draft.inputRef) throw denied();
+        session.descriptors.set(descriptor.accountId,structuredClone(descriptor));return json(descriptor);
       }
       if (request.method==='POST' && url.pathname==='/owner/v1/build') {
         const input=schemas.ownerBuildRequest.parse(await body(request));
         if (input.descriptor) {
-          const registered=descriptors.get(input.descriptor.accountId);
-          if (!registered || Object.keys(registered).some(key=>registered[key as keyof Descriptor]!==input.descriptor![key as keyof Descriptor])) throw denied();
+          if (!sameDescriptor(session.descriptors.get(input.descriptor.accountId),input.descriptor)) throw denied();
         }
+        if (input.ownerAction.kind==='Create' && input.ownerAction.ownerKeyHash!==options.ownerKeyHash) throw denied();
         return json(schemas.ownerBuildResult.parse(await options.owner.build(input)));
       }
       throw new ContractError('NOT_FOUND','Owner route not found');
