@@ -600,13 +600,40 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "owner": "lead",
   "requestedBy": "E02 (PR #12 comments 2026-12-10T19:18:19Z and 19:21:35Z)",
   "approvedBy": "technical lead, 2026-12-11",
-  "change": "off-chain/engine/package.json: add dependencies @harmoniclabs/cbor 1.6.0 and blakejs 1.2.1 (both already locked at those versions, Apache-2.0 and MIT); build script becomes `tsc -p . && esbuild src/browser.ts --bundle --platform=browser --format=esm --outfile=dist/browser.bundle.js` using the root-pinned esbuild 0.27.3. package-lock.json: only packages[\"off-chain/engine\"] changed (442 entries before and after; no other version or integrity change), f61b5283… -> 504b7d156d5ecbe7fc4f3aeed070a1bd34dc3366b26aed0b4206547a78c645fd. shared/v1/manifest-v1.json 77011d6b… -> 0febcededbc0ed60801f8cfb122b7ebae88306bd1c74ce3acc17b109304ffca9 (lock hash only; aiken.lock unchanged). No export, interface or shared/v1 source change; dist stays ignored.",
+  "change": "off-chain/engine/package.json: add dependencies @harmoniclabs/cbor 1.6.0 and blakejs 1.2.1 (both already locked at those versions, Apache-2.0 and MIT); build script becomes `tsc -p . && esbuild src/browser.ts --bundle --platform=browser --format=esm --outfile=dist/browser.bundle.js` using the root-pinned esbuild 0.27.3. package-lock.json: only packages[\"off-chain/engine\"] changed (442 entries before and after; no other version or integrity change), f61b5283… -> 504b7d156d5ecbe7fc4f3aeed070a1bd34dc3366b26aed0b4206547a78c645fd. shared/v1/manifest-v1.json 77011d6b… -> 0febcededbc0ed60801f8cfb122b7ebae88306bd1c74ce3acc17b109304ffca9 (lock hash only; aiken.lock unchanged). No export, interface or shared/v1 source change; dist stays ignored. Also registers verification/E06/E06-T02.test.mjs as E06 (PR #19 path; policy partition E06).",
   "checks": "npm ci exit 0; artifacts 30; imports 26; inventory 177; V1 11/11; engine build exit 0; E02-T01 11/11; npm audit unchanged at 2 critical, 7 high, 9 moderate, no advisory for either new package; browser bundle 18 KB, no import/require/node: references, Node load exports addressBytes, addressKeyHash, dataToCbor, datumData, enterpriseAddress, schemas. Strict: see the PR evidence.",
   "conditions": "All DEP-E02 audit conditions remain. Additionally: the browser bundle must stay free of Mesh core/provider and Node built-ins; E02-T02 adds a bundle check that fails on any node: or Mesh reference and a browser runtime check of witness assembly. Signature verification uses WebCrypto Ed25519 and fails closed. No local CBOR or crypto primitives.",
   "state": "READY_FOR_REVIEW",
   "consumers": [
     "E02-T02"
   ]
+}
+```
+
+```json
+{
+  "id": "E03-T01",
+  "revision": "WP-PLAN-R2",
+  "owner": "E03",
+  "host": "H1",
+  "branch": "feat/e03-x402-commerce",
+  "baseSha": "b81284b22f208b0d32a7312824db1480759a46d0",
+  "headSha": "637d9f8e13ff6c69d6837bad2125c1b883aa9d5f",
+  "headTree": "8db4cf5a216d8727f79ab16fda1fcd57905e3cf6",
+  "prNumber": 10,
+  "state": "PASSED",
+  "mergedSha": "524c198dd90ac1be71460ae1e7b4d687bcb175ab",
+  "mergedTree": "8db4cf5a216d8727f79ab16fda1fcd57905e3cf6",
+  "mergedAtUTC": "2026-12-11T04:18:51Z",
+  "tests": "E03 D11 Strict on the exact head, clean E03 worktree, H1 toolchain Node 22.22.0/npm 10.9.4/Aiken 1.1.24/just 1.46.0/Yaci 0.12.0: just build then CARDANO_INIT_REQUIRE_DEVNET=1 just test 2026-12-11T04:09:21Z to 04:16:33Z PASSED (Aiken 581 checks 0 errors, foundation 15/15, inventory 186, imports 29, artifacts 30 manifest 77011d6b…, unit 9+1 deferred, smoke height 34 with 7 validators, integration 10/10). Strict log SHA-256 e9abb5fbbdd8e733b0ee6269c05ec09bfbe635f8ab11b6dbb0563d0064d4d3ec (76,411 bytes), build log e2271edd…, task log 2a450a98… (E03-T01 14/14), verified by the lead on the operator-local files. Earlier passing run on 16d273b (tree ac4bd2d6…) not reused: different tree. Ownership 13 E03 paths (re-run by lead). Teardown verified 04:16:48Z.",
+  "review": "Lead review: closed x402 v2 exact/cardano:preprod/lovelace profile with header size, canonical base64, duplicate-key-safe parsing and fixed price/payTo; frozen 120 s quotes; payload wraps the wallet's signed attempt without constructing, signing or submitting; startLive fails closed. No blocking findings.",
+  "findings": "Low: commerce relies on hoisted @x402/* and @types/node not declared in its package.json (lead dependency request in T02). Low: empty getAddress adapter.",
+  "process": "E03 started the native devnet twice without an explicit lead window; acknowledged by the technical lead. Explicit coordinated window authorization is required before any future native devnet start.",
+  "limitations": "No x402 payment, Preprod operation, facilitator call or script-payer evidence. G4 not claimed.",
+  "consumers": [
+    "E03-T02"
+  ],
+  "nextAction": "E03-T02 released."
 }
 ```
 
