@@ -893,6 +893,89 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "E05-T01",
+  "revision": "WP-PLAN-R2",
+  "owner": "E05",
+  "host": "H2 (strict on H1 exclusive window)",
+  "state": "PASSED",
+  "pr": "#25",
+  "head": "7620307f1f08f5212047989fd5967f9c897d78cf",
+  "tree": "49705fce49539c3f49e05c989f9a20b52737a895",
+  "base": "dec4d22ac1e5c7860b8d7190fa83565ed3d399e9",
+  "merged": "448082f2faa7cb481f9c591046d00ceb6ca54793",
+  "mergedAtUTC": "2026-12-11T05:56:33Z",
+  "mergedTreeEqualsHead": true,
+  "evidence": [
+    "Strict on exact head (H1 exclusive window 05:46:05Z-05:53:24Z, exit 0): log strict-7620307.log 78,174 bytes SHA-256 7d899ed59c8c63cb1c4f550f6992aa6d47f4b4a9201d455804cfdd87de58fe12 (hash verified by lead); Aiken 581/0, foundation 15/15, inventory 205, imports 40, artifacts 30 (manifest b11608d4…), devnet integration 10/10.",
+    "Task test node --test verification/E05/E05-T01.test.mjs 20/20 and V1 conformance 11/11: Sync log sync-abd9057.log SHA-256 56d58b15521f0dae70a7116c7dc37ad63b3ea07fa22e8519709ac8d7c9507fe1, run on abd9057 (tree d25a3b09…). Reuse basis disclosed: not identical tree; the only difference abd9057->7620307 is planning/progress/E05.md, which no SDK source, test or fixture reads (lead-verified). Accepted by the lead on that basis; not re-run.",
+    "Ownership: 7 E05 paths, base/head check passed (lead, read-only from E05 worktree). SDK imports only @warppact/v1 and its own modules."
+  ],
+  "scope": "Fixture-only SDK evidence. No live gateway, provider, chain transaction or gate claimed.",
+  "released": "E05-T02 (sole predecessor E05-T01) under REGISTRY-E05 conditions: stdio only; no HTTP/streamable-HTTP/SSE; no OAuth client/server or bearer-auth middleware; no experimental taskStore/tasks; one server/transport instance per client process; scoped credentials only; @modelcontextprotocol/sdk 1.26.0 (no 1.32.2 without a separate decision); reachability proof required before T02 acceptance, G6 and release; any reachable high/critical blocks integration.",
+  "followUp": "E05 updates planning/progress/E05.md (strict PASSED) in its next increment."
+}
+```
+
+```json
+{
+  "id": "HANDOFF-B09-E02-E03",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "kind": "single-writer model handoff (B09: transfer one writer)",
+  "authorizedBy": "technical lead, 2026-12-11",
+  "reason": "Codex quota exhausted for E02 and E03.",
+  "transfer": "Previous Codex writers for E02 and E03 are stopped by the lead. Claude Code continues as the sole writer under the same executor identities, branches, worktrees, ownership boundaries and assignments. At no time may both writers be active on a branch or worktree.",
+  "checkpoint": {
+    "E02": {
+      "branch": "feat/e02-wallet-engine",
+      "worktree": "$HOME/warppact-work/wt/E02",
+      "localHead": "b4fe94703f22e65012b2f97dc49ce5572e12c1cb",
+      "remoteHead": "b4fe94703f22e65012b2f97dc49ce5572e12c1cb",
+      "pr": "#21 (draft)",
+      "workingTree": "0 staged, 2 modified, 3 untracked files present and preserved (counts only; not inspected by the lead)"
+    },
+    "E03": {
+      "branch": "feat/e03-x402-commerce",
+      "worktree": "$HOME/warppact-work/wt/E03",
+      "localHead": "637d9f8e13ff6c69d6837bad2125c1b883aa9d5f",
+      "remoteHead": "637d9f8e13ff6c69d6837bad2125c1b883aa9d5f",
+      "pr": "none open (E03-T01 merged via #10)",
+      "workingTree": "clean"
+    }
+  },
+  "preservation": "All commits, staged and uncommitted work, PRs and progress records are preserved; no reset, stash, clean, rebase, force-push or reimplementation of completed work. The replacement writers reconcile their own local checkpoints (progress record, branch, worktree state) before implementing and resume from the last evidence-backed checkpoint.",
+  "unchanged": "Dependency decisions (DEP-E02 audit conditions, DECISION-E02-SKIPLIBCHECK, DECISION-E04-GATEWAY-DEPS, REGISTRY-E05), acceptance gates, D11 tiers, ownership, devnet window rule (explicit lead authorization before any native devnet startup) and lead-only merge authority are unchanged.",
+  "notAffected": "E04, E05 (active), E06 and E07 (managed by the E06/E07 operator) are not interrupted."
+}
+```
+
+```json
+{
+  "id": "DEP-E02-3",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "requestedBy": "E02, PR #21 (head 7895858), optional lead decision",
+  "approvedBy": "technical lead, 2026-12-11",
+  "state": "READY_FOR_REVIEW",
+  "change": "off-chain/engine/package.json: add @meshsdk/common 2.0.1 and @meshsdk/transaction 2.0.1 (both already locked). @meshsdk/core 2.0.1 stays declared until E02's imports no longer reference it (removing it first would break develop's engine build); its removal goes in the next scheduled lock change, not a separate strict run.",
+  "lockVerification": "442 entries before and after; only packages[\"off-chain/engine\"] changes; no version, resolved, integrity or dev-flag change (the scaffold off-chain workspace still depends on @meshsdk/core). Manifest lock hash refreshed.",
+  "reason": "DEP-E02 conditions were met on paper (no UTxORPC provider instantiated; fetch-based reads), but importing @meshsdk/core loads @meshsdk/provider -> @utxorpc/sdk -> @connectrpc/connect-node -> npm undici (high) and @fastify/busboy (high) at module load inside the gateway and owner-service processes. The @meshsdk/transaction closure (151 packages) and @meshsdk/common closure (9) contain none of the flagged packages; @meshsdk/common provides customNetwork and networkConfig. Removing the load path is cheaper and stronger than proving non-reachability at G5/G8.",
+  "e02Requirements": "After this merges: E02 syncs once, switches engine imports to @meshsdk/transaction, @meshsdk/common and @meshsdk/core-cst only (no @meshsdk/core or @meshsdk/provider import anywhere in off-chain/engine/src), and adds a test proving @meshsdk/provider and npm undici are not loaded by the engine (and gateway) entry points. Then E02 runs its final D11 strict on that synced head in an exclusive H1 window granted by the lead.",
+  "unchanged": "All DEP-E02, DEP-E02-2 and DECISION-E04-GATEWAY-DEPS conditions remain, including the renewed reachability assessment before G5 and G8.",
+  "chromiumH1": "Approved pinned Playwright Chromium on H1: already present when the lead checked (installed 2026-12-11 06:26Z). Matches the locked Playwright 1.58.2: revision 1208, Chrome for Testing 145.0.7632.6, installer completion and dependency-validated markers present. Not verified against a publisher signature: ad-hoc signed (no Team ID), codesign --strict fails ('code has no resources'), typical for Chrome for Testing; Playwright publishes no download hashes. Test-only use (verification/E02/owner-browser.test.mjs).",
+  "consumers": [
+    "E02-T02",
+    "E04-T02",
+    "G2",
+    "G5",
+    "G8"
+  ]
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
