@@ -201,12 +201,36 @@ export function evaluateRequiredGate({
   strictRequired,
   strictStatus,
   strictReason = '',
+  bootstrapUntrusted = false,
+  eventName = '',
+  baseRef = '',
+  headRef = '',
+  headRepoFullName = '',
+  headRepoId = '',
 }) {
   if (classifyResult !== 'success') {
     return {
       passed: false,
       summary: `ci-required FAILED: classify concluded ${classifyResult}`,
     };
+  }
+  const isBootstrap = bootstrapUntrusted === true || bootstrapUntrusted === 'true';
+  let bootstrapNote = '';
+  if (isBootstrap) {
+    const parsedRepoId = Number(headRepoId);
+    const canonicalReleaseBootstrap =
+      eventName === 'pull_request' &&
+      baseRef === 'main' &&
+      headRef === 'develop' &&
+      headRepoFullName === 'Zerovant-Labs/warppact' &&
+      parsedRepoId === 1491254893;
+    if (!canonicalReleaseBootstrap) {
+      return {
+        passed: false,
+        summary: `ci-required FAILED: BOOTSTRAP_UNTRUSTED bootstrap run (origin/${baseRef || 'develop'} lacks trusted CI scripts)`,
+      };
+    }
+    bootstrapNote = '; canonical develop->main bootstrap';
   }
   if (fastResult !== 'success') {
     return {
@@ -234,7 +258,7 @@ export function evaluateRequiredGate({
     };
   }
   const detail = needsStrict ? 'PASSED (strict devnet passed)' : `PASSED (${strictReason || 'strict NOT_RUN per D11'})`;
-  return { passed: true, summary: `ci-required ${detail}` };
+  return { passed: true, summary: `ci-required ${detail}${bootstrapNote}` };
 }
 
 function readChangedFilesFromGit(eventName, baseRef) {
@@ -268,6 +292,12 @@ function runGateCli() {
     strictRequired: process.env.STRICT_REQUIRED ?? '',
     strictStatus: process.env.STRICT_STATUS ?? '',
     strictReason: process.env.STRICT_REASON ?? '',
+    bootstrapUntrusted: process.env.BOOTSTRAP_UNTRUSTED ?? '',
+    eventName: process.env.EVENT_NAME ?? '',
+    baseRef: process.env.BASE_BRANCH ?? '',
+    headRef: process.env.HEAD_BRANCH ?? '',
+    headRepoFullName: process.env.PR_HEAD_REPO_FULL_NAME ?? '',
+    headRepoId: process.env.PR_HEAD_REPO_ID ?? '',
   });
   console.log(verdict.summary);
   if (process.env.GITHUB_STEP_SUMMARY) {

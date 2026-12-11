@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -35,6 +34,10 @@ export function resolveWriterIdentity({
   headRef,
   headRepoFullName,
   headRepoId,
+  headOwnerLogin,
+  headOwnerId,
+  prAuthorLogin,
+  prAuthorId,
   headAuthorLogin,
   headAuthorId,
   baseRef = 'origin/develop',
@@ -47,7 +50,12 @@ export function resolveWriterIdentity({
     throw new Error('Invalid canonicalRepository in trusted writers.json');
   }
   const parsedRepoId = Number(headRepoId);
-  const parsedAuthorId = Number(headAuthorId);
+  const effectiveHeadOwnerLogin = headOwnerLogin ?? headAuthorLogin ?? '';
+  const effectiveHeadOwnerId = headOwnerId ?? headAuthorId ?? '';
+  const effectivePrAuthorLogin = prAuthorLogin ?? headAuthorLogin ?? '';
+  const effectivePrAuthorId = prAuthorId ?? headAuthorId ?? '';
+  const parsedHeadOwnerId = Number(effectiveHeadOwnerId);
+  const parsedPrAuthorId = Number(effectivePrAuthorId);
   if (!headRepoFullName || !Number.isInteger(parsedRepoId)) {
     throw new Error('PR head repository name and numeric id are required');
   }
@@ -64,8 +72,10 @@ export function resolveWriterIdentity({
       source: 'canonical',
       headRepoFullName,
       headRepoId: parsedRepoId,
-      headAuthorLogin: headAuthorLogin || 'unknown',
-      headAuthorId: Number.isInteger(parsedAuthorId) ? parsedAuthorId : null,
+      headOwnerLogin: effectiveHeadOwnerLogin || 'unknown',
+      headOwnerId: effectiveHeadOwnerId !== '' && Number.isInteger(parsedHeadOwnerId) ? parsedHeadOwnerId : null,
+      headAuthorLogin: effectivePrAuthorLogin || effectiveHeadOwnerLogin || 'unknown',
+      headAuthorId: effectivePrAuthorId !== '' && Number.isInteger(parsedPrAuthorId) ? parsedPrAuthorId : null,
       headRef,
     };
   }
@@ -81,8 +91,10 @@ export function resolveWriterIdentity({
       source: 'canonical',
       headRepoFullName,
       headRepoId: parsedRepoId,
-      headAuthorLogin: headAuthorLogin || 'unknown',
-      headAuthorId: Number.isInteger(parsedAuthorId) ? parsedAuthorId : null,
+      headOwnerLogin: effectiveHeadOwnerLogin || 'unknown',
+      headOwnerId: effectiveHeadOwnerId !== '' && Number.isInteger(parsedHeadOwnerId) ? parsedHeadOwnerId : null,
+      headAuthorLogin: effectivePrAuthorLogin || effectiveHeadOwnerLogin || 'unknown',
+      headAuthorId: effectivePrAuthorId !== '' && Number.isInteger(parsedPrAuthorId) ? parsedPrAuthorId : null,
       headRef,
     };
   }
@@ -102,12 +114,23 @@ export function resolveWriterIdentity({
   if (
     !fork.owner ||
     !Number.isInteger(fork.owner.id) ||
-    !Number.isInteger(parsedAuthorId) ||
-    fork.owner.id !== parsedAuthorId ||
-    fork.owner.login !== headAuthorLogin
+    effectiveHeadOwnerId === '' ||
+    !Number.isInteger(parsedHeadOwnerId) ||
+    parsedHeadOwnerId !== fork.owner.id ||
+    effectiveHeadOwnerLogin !== fork.owner.login
   ) {
     throw new Error(
-      `Fork writer mismatch for ${headRepoFullName}: got ${headAuthorLogin} (${headAuthorId}), expected ${fork.owner?.login} (${fork.owner?.id})`,
+      `Fork writer mismatch for ${headRepoFullName}: got head owner ${effectiveHeadOwnerLogin} (${effectiveHeadOwnerId}), expected ${fork.owner?.login} (${fork.owner?.id})`,
+    );
+  }
+  if (
+    effectivePrAuthorId === '' ||
+    !Number.isInteger(parsedPrAuthorId) ||
+    parsedPrAuthorId !== fork.owner.id ||
+    effectivePrAuthorLogin !== fork.owner.login
+  ) {
+    throw new Error(
+      `PR author mismatch for ${headRepoFullName}: got PR author ${effectivePrAuthorLogin} (${effectivePrAuthorId}), expected ${fork.owner.login} (${fork.owner.id})`,
     );
   }
   if (!fork.branches || !Object.hasOwn(fork.branches, headRef)) {
@@ -125,8 +148,10 @@ export function resolveWriterIdentity({
     source: 'allowlisted-fork',
     headRepoFullName,
     headRepoId: parsedRepoId,
-    headAuthorLogin,
-    headAuthorId: parsedAuthorId,
+    headOwnerLogin: effectiveHeadOwnerLogin,
+    headOwnerId: parsedHeadOwnerId,
+    headAuthorLogin: effectivePrAuthorLogin,
+    headAuthorId: parsedPrAuthorId,
     headRef,
   };
 }
@@ -138,6 +163,10 @@ export async function verifyPrOwnership({
   headSha = 'HEAD',
   headRepoFullName,
   headRepoId,
+  headOwnerLogin,
+  headOwnerId,
+  prAuthorLogin,
+  prAuthorId,
   headAuthorLogin,
   headAuthorId,
   quiet = false,
@@ -172,6 +201,10 @@ export async function verifyPrOwnership({
       headRef,
       headRepoFullName,
       headRepoId,
+      headOwnerLogin,
+      headOwnerId,
+      prAuthorLogin,
+      prAuthorId,
       headAuthorLogin,
       headAuthorId,
       baseRef,
@@ -255,6 +288,7 @@ export function runTrustedCiBootstrap({
   scriptArgs = [],
   env = process.env,
   summaryFile = env.GITHUB_STEP_SUMMARY ?? '',
+  allowUntrustedBootstrap = false,
 }) {
   const normalizedScript = scriptRelPath.replace(/\\/g, '/');
   const sandbox = mkdtempSync(join(tmpdir(), 'wp-ci-trusted-'));
@@ -264,7 +298,6 @@ export function runTrustedCiBootstrap({
       'tools/ownership/check.mjs',
       'tools/ownership/registry.json',
       'tools/ownership/writers.json',
-      'tools/ownership/imports.mjs',
       'tools/ownership/artifacts.mjs',
     ];
     for (const rel of trustedFiles) {
@@ -298,20 +331,28 @@ export function runTrustedCiBootstrap({
     }
 
     if (untrustedBoot.length > 0) {
-      const notice = `BOOTSTRAP_UNTRUSTED: ${baseRef} lacks ${untrustedBoot.join(', ')}; running PR script with trusted ${baseRef}:tools/ownership/`;
+      const normalizedBase = baseRef.replace(/^origin\//, '');
+      const canonicalReleaseBootstrap =
+        (env.GITHUB_EVENT_NAME ?? 'pull_request') === 'pull_request' &&
+        normalizedBase === 'main' &&
+        (env.GITHUB_HEAD_REF || '') === 'develop' &&
+        env.PR_HEAD_REPO_FULL_NAME === 'Zerovant-Labs/warppact' &&
+        Number(env.PR_HEAD_REPO_ID) === 1491254893;
+      const notice = `BOOTSTRAP_UNTRUSTED: ${baseRef} lacks ${untrustedBoot.join(', ')}; canonicalReleaseBootstrap=${canonicalReleaseBootstrap}`;
       console.log(notice);
       if (summaryFile) {
         appendFileSync(summaryFile, `- ${notice}\n`);
+      }
+      if (!canonicalReleaseBootstrap && !allowUntrustedBootstrap) {
+        throw new Error(
+          `BOOTSTRAP_UNTRUSTED: ${baseRef} lacks ${untrustedBoot.join(', ')}; failing closed outside canonical develop->main release`,
+        );
       }
     }
 
     const scriptTarget = join(sandbox, normalizedScript);
     if (!existsSync(scriptTarget)) {
       throw new Error(`Trusted target missing: ${normalizedScript}`);
-    }
-    const localNm = resolve(cwd, 'node_modules');
-    if (existsSync(localNm)) {
-      symlinkSync(localNm, join(sandbox, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
     }
 
     return execFileSync(process.execPath, [scriptTarget, ...scriptArgs], {
@@ -342,11 +383,13 @@ async function main() {
     headSha: 'HEAD',
     headRepoFullName: process.env.PR_HEAD_REPO_FULL_NAME || '',
     headRepoId: process.env.PR_HEAD_REPO_ID || '',
-    headAuthorLogin: process.env.PR_HEAD_OWNER_LOGIN || process.env.PR_AUTHOR_LOGIN || '',
-    headAuthorId: process.env.PR_HEAD_OWNER_ID || process.env.PR_AUTHOR_ID || '',
+    headOwnerLogin: process.env.PR_HEAD_OWNER_LOGIN || '',
+    headOwnerId: process.env.PR_HEAD_OWNER_ID || '',
+    prAuthorLogin: process.env.PR_AUTHOR_LOGIN || '',
+    prAuthorId: process.env.PR_AUTHOR_ID || '',
   });
 
-  const summary = `Resolved writer identity: owner=${result.owner}, source=${result.source}, repo=${result.headRepoFullName} (${result.headRepoId}), author=${result.headAuthorLogin} (${result.headAuthorId}), branch=${result.headRef}, paths=${result.checkedPaths}`;
+  const summary = `Resolved writer identity: owner=${result.owner}, source=${result.source}, repo=${result.headRepoFullName} (${result.headRepoId}), headOwner=${result.headOwnerLogin} (${result.headOwnerId}), prAuthor=${result.headAuthorLogin} (${result.headAuthorId}), branch=${result.headRef}, paths=${result.checkedPaths}`;
   console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Ownership and Writer Identity\n\n- ${summary}\n`);

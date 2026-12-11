@@ -43,18 +43,28 @@ jobs:
       tier: ${{ steps.d11.outputs.tier }}
       docs_only: ${{ steps.d11.outputs.docs_only }}
       owner: ${{ steps.d11.outputs.owner }}
+      bootstrap_untrusted: ${{ steps.trusted.outputs.bootstrap_untrusted }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Setup Node.js
+      - name: Bind local branch name for PR ownership check
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_BRANCH: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          git checkout -B "$HEAD_BRANCH" HEAD
+
+      - name: Setup Node.js (no npm cache or head install)
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.WP_NODE_VERSION }}
 
-      - name: Extract trusted base CI scripts
+      - name: Extract trusted base ownership and CI scripts (node built-ins only)
         id: trusted
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -64,19 +74,44 @@ jobs:
           TRUSTED="$RUNNER_TEMP/wp-trusted-classify"
           rm -rf "$TRUSTED"
           mkdir -p "$TRUSTED/.github" "$TRUSTED/tools"
+          BOOTSTRAP_UNTRUSTED=false
           if [ "$EVENT_NAME" = "pull_request" ]; then
             git archive "origin/$BASE_BRANCH" tools/ownership | tar -x -C "$TRUSTED"
-            if git cat-file -e "origin/$BASE_BRANCH:.github/scripts/classify-ci.mjs" 2>/dev/null; then
+            if git cat-file -e "origin/$BASE_BRANCH:.github/scripts/classify-ci.mjs" 2>/dev/null && \
+               git cat-file -e "origin/$BASE_BRANCH:.github/scripts/ci-ownership.mjs" 2>/dev/null && \
+               git cat-file -e "origin/$BASE_BRANCH:.github/scripts/run-verifications.mjs" 2>/dev/null; then
               git archive "origin/$BASE_BRANCH" .github/scripts | tar -x -C "$TRUSTED"
             else
               cp -a .github/scripts "$TRUSTED/.github/"
-              echo "BOOTSTRAP_UNTRUSTED: origin/$BASE_BRANCH lacks .github/scripts/classify-ci.mjs" | tee -a "$GITHUB_STEP_SUMMARY"
+              BOOTSTRAP_UNTRUSTED=true
+              echo "BOOTSTRAP_UNTRUSTED: origin/$BASE_BRANCH lacks trusted .github/scripts/*" | tee -a "$GITHUB_STEP_SUMMARY"
             fi
           else
             cp -a tools/ownership "$TRUSTED/tools/"
             cp -a .github/scripts "$TRUSTED/.github/"
           fi
           echo "root=$TRUSTED" >> "$GITHUB_OUTPUT"
+          echo "bootstrap_untrusted=$BOOTSTRAP_UNTRUSTED" >> "$GITHUB_OUTPUT"
+
+      - name: Trusted base ownership, writer identity, PR author and inventory checks
+        env:
+          TRUSTED_ROOT: ${{ steps.trusted.outputs.root }}
+          PR_HEAD_REPO_FULL_NAME: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_HEAD_REPO_ID: ${{ github.event.pull_request.head.repo.id }}
+          PR_AUTHOR_LOGIN: ${{ github.event.pull_request.user.login }}
+          PR_AUTHOR_ID: ${{ github.event.pull_request.user.id }}
+          PR_HEAD_OWNER_LOGIN: ${{ github.event.pull_request.head.user.login }}
+          PR_HEAD_OWNER_ID: ${{ github.event.pull_request.head.user.id }}
+        run: |
+          set -euo pipefail
+          node "$TRUSTED_ROOT/.github/scripts/ci-ownership.mjs"
+
+      - name: Trusted V1 artifact and lock digest checks
+        env:
+          TRUSTED_ROOT: ${{ steps.trusted.outputs.root }}
+        run: |
+          set -euo pipefail
+          node "$TRUSTED_ROOT/tools/ownership/artifacts.mjs" --check
 
       - name: Classify D11 verification tier
         id: d11
@@ -99,8 +134,9 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Bind local branch name for PR ownership check
+      - name: Bind local branch name
         if: github.event_name == 'pull_request'
         env:
           HEAD_BRANCH: ${{ github.head_ref }}
@@ -144,46 +180,31 @@ jobs:
           test "$(aiken --version | cut -d+ -f1)" = "aiken ${WP_AIKEN_VERSION}"
           test "$(gitleaks version)" = "${WP_GITLEAKS_VERSION}"
 
-      - name: Install workspace dependencies
-        run: npm ci
+      - name: Install workspace dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
 
-      - name: Extract trusted base ownership and CI scripts
-        id: trusted
+      - name: Extract trusted verification runner and check import boundaries
+        id: trusted_fast
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_BRANCH: ${{ github.base_ref }}
+          CI_OWNER: ${{ needs.classify.outputs.owner }}
         run: |
           set -euo pipefail
           TRUSTED="$RUNNER_TEMP/wp-trusted-fast"
           rm -rf "$TRUSTED"
-          mkdir -p "$TRUSTED/.github" "$TRUSTED/tools"
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            git archive "origin/$BASE_BRANCH" tools/ownership | tar -x -C "$TRUSTED"
-            if git cat-file -e "origin/$BASE_BRANCH:.github/scripts/ci-ownership.mjs" 2>/dev/null; then
-              git archive "origin/$BASE_BRANCH" .github/scripts | tar -x -C "$TRUSTED"
-            else
-              cp -a .github/scripts "$TRUSTED/.github/"
-              echo "BOOTSTRAP_UNTRUSTED: origin/$BASE_BRANCH lacks .github/scripts/ci-ownership.mjs" | tee -a "$GITHUB_STEP_SUMMARY"
-            fi
-          else
-            cp -a tools/ownership "$TRUSTED/tools/"
-            cp -a .github/scripts "$TRUSTED/.github/"
+          mkdir -p "$TRUSTED/.github/scripts" "$TRUSTED/tools/ownership"
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$CI_OWNER" != "lead" ]; then
+            git show "origin/$BASE_BRANCH:tools/ownership/imports.mjs" > "$TRUSTED/tools/ownership/imports.mjs"
+            cmp -s "$TRUSTED/tools/ownership/imports.mjs" tools/ownership/imports.mjs
           fi
-          ln -sfn "$PWD/node_modules" "$TRUSTED/node_modules"
-          echo "root=$TRUSTED" >> "$GITHUB_OUTPUT"
-
-      - name: Trusted base ownership, writer identity and inventory checks
-        env:
-          TRUSTED_ROOT: ${{ steps.trusted.outputs.root }}
-          PR_HEAD_REPO_FULL_NAME: ${{ github.event.pull_request.head.repo.full_name }}
-          PR_HEAD_REPO_ID: ${{ github.event.pull_request.head.repo.id }}
-          PR_AUTHOR_LOGIN: ${{ github.event.pull_request.user.login }}
-          PR_AUTHOR_ID: ${{ github.event.pull_request.user.id }}
-          PR_HEAD_OWNER_LOGIN: ${{ github.event.pull_request.head.user.login }}
-          PR_HEAD_OWNER_ID: ${{ github.event.pull_request.head.user.id }}
-        run: |
-          set -euo pipefail
-          node "$TRUSTED_ROOT/.github/scripts/ci-ownership.mjs"
+          node tools/ownership/imports.mjs
+          if [ "$EVENT_NAME" = "pull_request" ] && git cat-file -e "origin/$BASE_BRANCH:.github/scripts/run-verifications.mjs" 2>/dev/null; then
+            git show "origin/$BASE_BRANCH:.github/scripts/run-verifications.mjs" > "$TRUSTED/.github/scripts/run-verifications.mjs"
+          else
+            cp -a .github/scripts/run-verifications.mjs "$TRUSTED/.github/scripts/run-verifications.mjs"
+          fi
+          echo "runner=$TRUSTED/.github/scripts/run-verifications.mjs" >> "$GITHUB_OUTPUT"
 
       - name: Gitleaks secret scan
         env:
@@ -197,14 +218,6 @@ jobs:
             gitleaks git --no-banner --redact --log-opts="-n 20" .
           fi
 
-      - name: Trusted import boundary and V1 artifact digest checks
-        env:
-          TRUSTED_ROOT: ${{ steps.trusted.outputs.root }}
-        run: |
-          set -euo pipefail
-          node "$TRUSTED_ROOT/tools/ownership/imports.mjs"
-          node "$TRUSTED_ROOT/tools/ownership/artifacts.mjs" --check
-
       - name: V1 conformance and foundation tests
         run: |
           set -euo pipefail
@@ -216,14 +229,16 @@ jobs:
       - name: Run Aiken unit tests
         run: just test-on-chain
 
-      - name: Run off-chain unit tests
+      - name: Run off-chain unit and workspace node:test suites
         run: just test-off-chain
 
       - name: Install pinned Playwright Chromium for browser suites
         run: npm exec -- playwright install --with-deps chromium
 
       - name: Run verification suites
-        run: node .github/scripts/run-verifications.mjs
+        env:
+          TRUSTED_RUNNER: ${{ steps.trusted_fast.outputs.runner }}
+        run: node "$TRUSTED_RUNNER"
 
       - name: Verify clean repository diff and write summary
         env:
@@ -278,6 +293,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node.js for strict gate
         if: ${{ needs.classify.outputs.strict_required == 'true' }}
@@ -288,12 +304,22 @@ jobs:
 
       - name: Install and verify pinned just, Aiken and Yaci DevKit
         if: ${{ needs.classify.outputs.strict_required == 'true' }}
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_BRANCH: ${{ github.base_ref }}
         run: |
           set -euo pipefail
           DL="$RUNNER_TEMP/wp-downloads-strict"
           BIN="$HOME/.local/wp-bin"
           YACI_PREFIX="$HOME/.local/wp-yaci"
+          RUNNER="$RUNNER_TEMP/wp-strict-runner.mjs"
           mkdir -p "$DL" "$BIN" "$YACI_PREFIX"
+
+          if [ "$EVENT_NAME" = "pull_request" ] && git cat-file -e "origin/$BASE_BRANCH:.github/scripts/run-verifications.mjs" 2>/dev/null; then
+            git show "origin/$BASE_BRANCH:.github/scripts/run-verifications.mjs" > "$RUNNER"
+          else
+            cp -a .github/scripts/run-verifications.mjs "$RUNNER"
+          fi
 
           curl -fsSL -o "$DL/just.tar.gz" "https://github.com/casey/just/releases/download/${WP_JUST_VERSION}/just-${WP_JUST_VERSION}-x86_64-unknown-linux-musl.tar.gz"
           echo "${WP_JUST_SHA256}  ${DL}/just.tar.gz" | sha256sum -c -
@@ -304,13 +330,13 @@ jobs:
           tar -xzf "$DL/aiken.tar.gz" --strip-components=1 -C "$BIN" aiken-x86_64-unknown-linux-musl/aiken
 
           curl -fsSL -o "$DL/yaci-devkit.tgz" "https://registry.npmjs.org/@bloxbean/yaci-devkit/-/yaci-devkit-${WP_YACI_VERSION}.tgz"
-          node .github/scripts/run-verifications.mjs --verify-sri-sha512 "$DL/yaci-devkit.tgz" "$WP_YACI_CORE_SRI"
+          node "$RUNNER" --verify-sri-sha512 "$DL/yaci-devkit.tgz" "$WP_YACI_CORE_SRI"
 
           curl -fsSL -o "$DL/yaci-devkit-linux-x64.tgz" "https://registry.npmjs.org/@bloxbean/yaci-devkit-linux-x64/-/yaci-devkit-linux-x64-${WP_YACI_VERSION}.tgz"
-          node .github/scripts/run-verifications.mjs --verify-sri-sha512 "$DL/yaci-devkit-linux-x64.tgz" "$WP_YACI_LINUX_SRI"
+          node "$RUNNER" --verify-sri-sha512 "$DL/yaci-devkit-linux-x64.tgz" "$WP_YACI_LINUX_SRI"
 
           curl -fsSL -o "$DL/yaci-devkit-macos-arm64.tgz" "https://registry.npmjs.org/@bloxbean/yaci-devkit-macos-arm64/-/yaci-devkit-macos-arm64-${WP_YACI_VERSION}.tgz"
-          node .github/scripts/run-verifications.mjs --verify-sri-sha512 "$DL/yaci-devkit-macos-arm64.tgz" "$WP_YACI_MAC_SRI"
+          node "$RUNNER" --verify-sri-sha512 "$DL/yaci-devkit-macos-arm64.tgz" "$WP_YACI_MAC_SRI"
 
           npm install --prefix "$YACI_PREFIX" --no-save --ignore-scripts --offline --no-audit --no-fund \
             "$DL/yaci-devkit.tgz" "$DL/yaci-devkit-linux-x64.tgz" "$DL/yaci-devkit-macos-arm64.tgz"
@@ -329,9 +355,9 @@ jobs:
           test -x "$HOME/.local/wp-yaci/node_modules/.bin/yaci-devkit"
           test "$(node -e "console.log(require(process.env.HOME+'/.local/wp-yaci/node_modules/@bloxbean/yaci-devkit/package.json').version)")" = "${WP_YACI_VERSION}"
 
-      - name: Install workspace dependencies for strict gate
+      - name: Install workspace dependencies without lifecycle scripts for strict gate
         if: ${{ needs.classify.outputs.strict_required == 'true' }}
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Run consecutive strict build and devnet acceptance (D11)
         if: ${{ needs.classify.outputs.strict_required == 'true' }}
@@ -385,6 +411,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node.js for aggregate verdict
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -395,6 +422,10 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_BRANCH: ${{ github.base_ref }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+          PR_HEAD_REPO_FULL_NAME: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_HEAD_REPO_ID: ${{ github.event.pull_request.head.repo.id }}
+          BOOTSTRAP_UNTRUSTED: ${{ needs.classify.outputs.bootstrap_untrusted }}
           CLASSIFY_RESULT: ${{ needs.classify.result }}
           FAST_RESULT: ${{ needs.fast.result }}
           STRICT_RESULT: ${{ needs.strict.result }}
@@ -406,12 +437,16 @@ jobs:
           TRUSTED="$RUNNER_TEMP/wp-trusted-gate"
           rm -rf "$TRUSTED"
           mkdir -p "$TRUSTED/.github"
-          if [ "$EVENT_NAME" = "pull_request" ] && git cat-file -e "origin/$BASE_BRANCH:.github/scripts/classify-ci.mjs" 2>/dev/null; then
-            git archive "origin/$BASE_BRANCH" .github/scripts | tar -x -C "$TRUSTED"
-          else
-            cp -a .github/scripts "$TRUSTED/.github/"
-            if [ "$EVENT_NAME" = "pull_request" ]; then
+          BOOTSTRAP="$BOOTSTRAP_UNTRUSTED"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            if git cat-file -e "origin/$BASE_BRANCH:.github/scripts/classify-ci.mjs" 2>/dev/null; then
+              git archive "origin/$BASE_BRANCH" .github/scripts | tar -x -C "$TRUSTED"
+            else
+              cp -a .github/scripts "$TRUSTED/.github/"
+              BOOTSTRAP="true"
               echo "BOOTSTRAP_UNTRUSTED: origin/$BASE_BRANCH lacks .github/scripts/classify-ci.mjs" | tee -a "$GITHUB_STEP_SUMMARY"
             fi
+          else
+            cp -a .github/scripts "$TRUSTED/.github/"
           fi
-          node "$TRUSTED/.github/scripts/classify-ci.mjs" --gate
+          BOOTSTRAP_UNTRUSTED="$BOOTSTRAP" node "$TRUSTED/.github/scripts/classify-ci.mjs" --gate
