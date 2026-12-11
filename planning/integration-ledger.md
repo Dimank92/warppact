@@ -952,6 +952,30 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "DEP-E02-3",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "requestedBy": "E02, PR #21 (head 7895858), optional lead decision",
+  "approvedBy": "technical lead, 2026-12-11",
+  "state": "READY_FOR_REVIEW",
+  "change": "off-chain/engine/package.json: add @meshsdk/common 2.0.1 and @meshsdk/transaction 2.0.1 (both already locked). @meshsdk/core 2.0.1 stays declared until E02's imports no longer reference it (removing it first would break develop's engine build); its removal goes in the next scheduled lock change, not a separate strict run.",
+  "lockVerification": "442 entries before and after; only packages[\"off-chain/engine\"] changes; no version, resolved, integrity or dev-flag change (the scaffold off-chain workspace still depends on @meshsdk/core). Manifest lock hash refreshed.",
+  "reason": "DEP-E02 conditions were met on paper (no UTxORPC provider instantiated; fetch-based reads), but importing @meshsdk/core loads @meshsdk/provider -> @utxorpc/sdk -> @connectrpc/connect-node -> npm undici (high) and @fastify/busboy (high) at module load inside the gateway and owner-service processes. The @meshsdk/transaction closure (151 packages) and @meshsdk/common closure (9) contain none of the flagged packages; @meshsdk/common provides customNetwork and networkConfig. Removing the load path is cheaper and stronger than proving non-reachability at G5/G8.",
+  "e02Requirements": "After this merges: E02 syncs once, switches engine imports to @meshsdk/transaction, @meshsdk/common and @meshsdk/core-cst only (no @meshsdk/core or @meshsdk/provider import anywhere in off-chain/engine/src), and adds a test proving @meshsdk/provider and npm undici are not loaded by the engine (and gateway) entry points. Then E02 runs its final D11 strict on that synced head in an exclusive H1 window granted by the lead.",
+  "unchanged": "All DEP-E02, DEP-E02-2 and DECISION-E04-GATEWAY-DEPS conditions remain, including the renewed reachability assessment before G5 and G8.",
+  "chromiumH1": "Approved pinned Playwright Chromium on H1: already present when the lead checked (installed 2026-12-11 06:26Z). Matches the locked Playwright 1.58.2: revision 1208, Chrome for Testing 145.0.7632.6, installer completion and dependency-validated markers present. Not verified against a publisher signature: ad-hoc signed (no Team ID), codesign --strict fails ('code has no resources'), typical for Chrome for Testing; Playwright publishes no download hashes. Test-only use (verification/E02/owner-browser.test.mjs).",
+  "consumers": [
+    "E02-T02",
+    "E04-T02",
+    "G2",
+    "G5",
+    "G8"
+  ]
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
