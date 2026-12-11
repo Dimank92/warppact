@@ -893,6 +893,31 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "E05-T01",
+  "revision": "WP-PLAN-R2",
+  "owner": "E05",
+  "host": "H2 (strict on H1 exclusive window)",
+  "state": "PASSED",
+  "pr": "#25",
+  "head": "7620307f1f08f5212047989fd5967f9c897d78cf",
+  "tree": "49705fce49539c3f49e05c989f9a20b52737a895",
+  "base": "dec4d22ac1e5c7860b8d7190fa83565ed3d399e9",
+  "merged": "448082f2faa7cb481f9c591046d00ceb6ca54793",
+  "mergedAtUTC": "2026-12-11T05:56:33Z",
+  "mergedTreeEqualsHead": true,
+  "evidence": [
+    "Strict on exact head (H1 exclusive window 05:46:05Z-05:53:24Z, exit 0): log strict-7620307.log 78,174 bytes SHA-256 7d899ed59c8c63cb1c4f550f6992aa6d47f4b4a9201d455804cfdd87de58fe12 (hash verified by lead); Aiken 581/0, foundation 15/15, inventory 205, imports 40, artifacts 30 (manifest b11608d4…), devnet integration 10/10.",
+    "Task test node --test verification/E05/E05-T01.test.mjs 20/20 and V1 conformance 11/11: Sync log sync-abd9057.log SHA-256 56d58b15521f0dae70a7116c7dc37ad63b3ea07fa22e8519709ac8d7c9507fe1, run on abd9057 (tree d25a3b09…). Reuse basis disclosed: not identical tree; the only difference abd9057->7620307 is planning/progress/E05.md, which no SDK source, test or fixture reads (lead-verified). Accepted by the lead on that basis; not re-run.",
+    "Ownership: 7 E05 paths, base/head check passed (lead, read-only from E05 worktree). SDK imports only @warppact/v1 and its own modules."
+  ],
+  "scope": "Fixture-only SDK evidence. No live gateway, provider, chain transaction or gate claimed.",
+  "released": "E05-T02 (sole predecessor E05-T01) under REGISTRY-E05 conditions: stdio only; no HTTP/streamable-HTTP/SSE; no OAuth client/server or bearer-auth middleware; no experimental taskStore/tasks; one server/transport instance per client process; scoped credentials only; @modelcontextprotocol/sdk 1.26.0 (no 1.32.2 without a separate decision); reachability proof required before T02 acceptance, G6 and release; any reachable high/critical blocks integration.",
+  "followUp": "E05 updates planning/progress/E05.md (strict PASSED) in its next increment."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
