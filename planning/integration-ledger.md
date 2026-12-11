@@ -293,16 +293,19 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "registry-e06-e07": "PASSED (PR #15 merged as 83a9f5d051ffb36ec1f4396452da42eb0fd3f143)",
     "pr11": "PASSED: intentional merge confirmed; E06-T01 operator-accepted",
     "writers-allowlist": "PASSED (PR #17 merged as 0a2f54367fea08a6934b984f4b11c7e969448e3a)",
-    "e01-t02": "PASSED (PR #16 merged as 68e03e417ebff5275818eb1bdbf5efc38c1d90b7); develop freeze lifted; H1 devnet window released"
+    "e01-t02": "PASSED (PR #16 merged as 68e03e417ebff5275818eb1bdbf5efc38c1d90b7); develop freeze lifted; H1 devnet window released",
+    "e03-t01": "PASSED (PR #10 merged as 524c198dd90ac1be71460ae1e7b4d687bcb175ab)",
+    "dep-e02-2": "PASSED (PR #20 merged as e8d5385a5ca49a236a3dcbd95c712a28b1087bff)"
   },
   "pr6Review": "Lead review of PR #6 head 1d105373bccfbae69ddab431fcd3503084abf7e3 (strict PASSED on base b3fd69b, log SHA-256 ded0a77f7c7e8d22e0f843cd08c96de8e7f768fe7523d584d390833632ecfe85, operator-local): no correctness or security defect. Not accepted: the head lacks the current develop and the synced tree will differ, so D11 identical-tree reuse does not apply; one strict run on the synced head is required before merge. Low/nit carried to E01-T02: vacuous handler_rejects_bad_mint_redeemer case, testkit guard should also cover validators/account.ak. Spec note for E06/E02: the account script address must never be shown as a plain deposit address. G1 and live WarpPact transactions are NOT claimed.",
   "pr10Status": "Draft. Strict at 42e6763 FAILED at literal inventory (log SHA-256 4fce3c780c76a8662378bc36f7230d64e3f9eea25b53e821b4ab09bb9a871995); devnet phase NOT_RUN. Requires step 2, sync and a fresh strict run at step 4.",
   "queuedAfterPr6": [
-    "Lead ledger batch PR (this record)",
-    "E07 PR #14 (CI0): corrected candidate, sync, strict, live Actions; CI0 pending",
-    "E01-T03: waits for CI0",
-    "E03 PR #10: paused (usage limit)",
-    "E02-T02: paused (usage limit)"
+    "Lead PR: REGISTRY-E04 + ledger (strict required: package.json/lock)",
+    "E06 PR #19: sync, Sync checks, strict",
+    "E07 PR #14 (CI0): R1-R3 fixes, final strict, bootstrap",
+    "E04 PR #22: E04-T01 G3 strict window",
+    "E02 PR #21: E02-T02 after compiler decision",
+    "E01-T03: waits for CI0"
   ],
   "revisedOrder": "Lead-approved after step 3: PR #13 (DEP-E02) strict and merge before E03 PR #10; PR #11 remains queued for separate latest-base revalidation."
 }
@@ -601,12 +604,20 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "requestedBy": "E02 (PR #12 comments 2026-12-10T19:18:19Z and 19:21:35Z)",
   "approvedBy": "technical lead, 2026-12-11",
   "change": "off-chain/engine/package.json: add dependencies @harmoniclabs/cbor 1.6.0 and blakejs 1.2.1 (both already locked at those versions, Apache-2.0 and MIT); build script becomes `tsc -p . && esbuild src/browser.ts --bundle --platform=browser --format=esm --outfile=dist/browser.bundle.js` using the root-pinned esbuild 0.27.3. package-lock.json: only packages[\"off-chain/engine\"] changed (442 entries before and after; no other version or integrity change), f61b5283… -> 504b7d156d5ecbe7fc4f3aeed070a1bd34dc3366b26aed0b4206547a78c645fd. shared/v1/manifest-v1.json 77011d6b… -> 0febcededbc0ed60801f8cfb122b7ebae88306bd1c74ce3acc17b109304ffca9 (lock hash only; aiken.lock unchanged). No export, interface or shared/v1 source change; dist stays ignored. Also registers verification/E06/E06-T02.test.mjs as E06 (PR #19 path; policy partition E06).",
-  "checks": "npm ci exit 0; artifacts 30; imports 26; inventory 177; V1 11/11; engine build exit 0; E02-T01 11/11; npm audit unchanged at 2 critical, 7 high, 9 moderate, no advisory for either new package; browser bundle 18 KB, no import/require/node: references, Node load exports addressBytes, addressKeyHash, dataToCbor, datumData, enterpriseAddress, schemas. Strict: see the PR evidence.",
+  "checks": "npm ci exit 0; artifacts 30; imports 26; inventory 177; V1 11/11; engine build exit 0; E02-T01 11/11; npm audit unchanged at 2 critical, 7 high, 9 moderate, no advisory for either new package; browser bundle 18 KB, no import/require/node: references, Node load exports addressBytes, addressKeyHash, dataToCbor, datumData, enterpriseAddress, schemas. Strict on the exact head 2026-12-11T04:19:52Z to 04:27:07Z PASSED exit 0 (581 Aiken checks, foundation 15/15, inventory 186, imports 29, artifacts 30, smoke height 35, integration 10/10); log SHA-256 d182e629982f8d79031202ba8107734ed4d9d06fa40cbfff4953b9c42ceea012 (77,540 bytes). Ordered rerun: just build exit 0, V1+E02-T01+E03-T01 36/36 (log 5797e0c0…), bundle 17,518 bytes with 0 import/require/node:/Mesh references. Merged tree equals tested tree (D11 reuse).",
   "conditions": "All DEP-E02 audit conditions remain. Additionally: the browser bundle must stay free of Mesh core/provider and Node built-ins; E02-T02 adds a bundle check that fails on any node: or Mesh reference and a browser runtime check of witness assembly. Signature verification uses WebCrypto Ed25519 and fails closed. No local CBOR or crypto primitives.",
-  "state": "READY_FOR_REVIEW",
+  "state": "PASSED",
   "consumers": [
     "E02-T02"
-  ]
+  ],
+  "baseSha": "524c198dd90ac1be71460ae1e7b4d687bcb175ab",
+  "headSha": "119894881f5126eb3cf3b56981c218a55428261c",
+  "headTree": "8f7f4e13bd3647415d63e947e4fc5cfa42628817",
+  "prNumber": 20,
+  "mergedSha": "e8d5385a5ca49a236a3dcbd95c712a28b1087bff",
+  "mergedTree": "8f7f4e13bd3647415d63e947e4fc5cfa42628817",
+  "mergedAtUTC": "2026-12-11T04:28:59Z",
+  "nextAction": "E02-T02 may use the declared packages; bundle and audit conditions apply."
 }
 ```
 
@@ -634,6 +645,66 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "E03-T02"
   ],
   "nextAction": "E03-T02 released."
+}
+```
+
+```json
+{
+  "id": "E02-T02-COMPILER",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "READY_FOR_REVIEW",
+  "raisedBy": "E02, PR #21 body (head b4fe947)",
+  "finding": "Lead reproduction on b4fe947 in a clean detached checkout (npm ci, V1 built, `tsc -p off-chain/engine --noEmit`): 16 errors, all inside node_modules/@cardano-sdk/{core,crypto,util} declaration files (missing lodash/pouchdb/CML types, type-fest incompatibility); 0 errors in E02 source. With --skipLibCheck: 0 errors (esModuleInterop not needed).",
+  "proposal": "Scaffold-equivalent library-check exception: E02 adds \"skipLibCheck\": true to its own off-chain/engine/tsconfig.json (E02-owned), matching the cardano-init scaffold off-chain/tsconfig.json. Third-party .d.ts files only; E02 sources stay under the lead base config strict mode. tsconfig.base.json unchanged; no @types/* additions or type-fest overrides, which would be unapproved dependency changes. Pending technical lead approval.",
+  "consumers": [
+    "E02-T02"
+  ]
+}
+```
+
+```json
+{
+  "id": "REGISTRY-E04",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "READY_FOR_REVIEW",
+  "requestedBy": "E04, PR #22 body",
+  "change": "Registers 16 E04 paths (partition agrees): off-chain/gateway/migrations/001-initial.sql; off-chain/gateway/src/{auth,main,operations,owner-activity,reconcile,server,signer-ipc,signer-worker,store}.ts; verification/E04/{E04-T01,E04-T02,E04-T03}.test.mjs; verification/E04/{crash-harness,fixture-server,fixtures}.mjs. off-chain/gateway/package.json gains devDependency @types/node 22.20.8 (already locked); lock changes only packages[\"off-chain/gateway\"] (442 entries before and after); manifest lock hash refreshed. node:sqlite (D06 SQLite) is built into the pinned Node 22.22.0 without a flag (stability: experimental, prints a warning); no new third-party package.",
+  "deferred": "@warppact/engine 0.1.0 (E04-T02) and @warppact/commerce 0.1.0 (E04-T03) are allowed by the plan 07 import direction but put the DEP-E02 Mesh audit findings on the gateway runtime path. Declare them in the E04-T02 and E04-T03 dependency batches after explicit technical lead approval of that audit exposure; not needed for E04-T01.",
+  "coordination": "E04 syncs develop after this PR merges, before PR #14 (CI0) lands; E04-T01 G3 strict needs an explicit lead window; target H24 2026-12-11T12:00Z (17:30 IST).",
+  "consumers": [
+    "E04-T01",
+    "E04-T02",
+    "E04-T03"
+  ]
+}
+```
+
+```json
+{
+  "id": "E06-T02-REVIEW",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "prNumber": 19,
+  "headSha": "09ec86f83880124d1f8408db4f945244215a50f6",
+  "review": "Lead code review of owner.ts/policy.ts: build, review, signTx(partial=true), owner-service assemble, wallet submit; re-read before build and before signing, STALE_STATE on change; submitted state never shown as effective; Set validation follows 04 (budget only decreases, never below spent, 0<cap<=budget, delegate != owner, merchant key != owner/delegate); Close payout principal+reserve to the owner enterprise address; no key storage. No blocking findings.",
+  "findings": "Low: web hand-rolls bech32 encoding (testnetAddressFromHex) and CBOR UTxO parsing (outRefFromUtxoHex); prefer browser-safe V1/engine helpers when available. Low: merchant field should require an enterprise key address explicitly (validator refuses a stake part). Low: getUtxos is read twice (seed choice, then build inputs); rely on the owner service to reject a seed not among the inputs.",
+  "nextAction": "E06 syncs develop (registry now includes verification/E06/E06-T02.test.mjs; npm ci required). Incoming PR #10/#20 changes touch strict trigger paths, so the synced head needs Sync checks, its browser suites (H3 operator evidence acceptable) and one strict run (H1 lead window recommended given the H3 WSL2 failures)."
+}
+```
+
+```json
+{
+  "id": "CI0-REVIEW-R2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "prNumber": 14,
+  "headSha": "08c9567c88d298dc4631e346e61351c267f5c7ca",
+  "status": "Round 2 posted 2026-12-11T04:12:58Z. Resolved: C2, C4, C5 (pins verified against tags), C6; C3 partial. Open: R1 High (head npm ci before trusted checks in the same job), R2 Medium (PR author id unchecked), R3 Medium (BOOTSTRAP_UNTRUSTED fallback can pass), R4 Low (persist-credentials). No Actions runs exist in the repository; org Actions policy unreadable with the lead token (technical lead to check as org admin). Bootstrap: fix R1-R3, local strict on latest develop, SETUP section 4 local-verified merge, trusted push run on develop, positive and negative canary PRs, ruleset requiring ci-required; CI0 PASSED only after those are verified.",
+  "nextAction": "E07 corrected candidate."
 }
 ```
 
