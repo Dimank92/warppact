@@ -140,3 +140,338 @@ test('auth: secret files must be private and well formed',t=>{
   chmodSync(path,0o600);writeFileSync(path,'short');
   assert.throws(()=>loadSecret(path),/invalid format/);
 });
+
+const {createGateway}=await import('../../off-chain/gateway/dist/operations.js');
+const {spawnSync}=await import('node:child_process');
+const fx=await import('./fixtures.mjs');
+const {direct,purchase,key,included,includedOutputs,stateRef}=fx;
+const agent={principalId:'agent-1',accountId,scopes:['read','preview','pay']};
+
+function setup(t,options={}) {
+  const dir=scratch(t),path=join(dir,'gateway.sqlite'),world=fx.createWorld(join(dir,'world.json'));
+  const context={dir,path,world,store:null,gateway:null};
+  context.boot=(extra={})=>{
+    context.store?.close();
+    context.store=openStore(path,{exclusive:true});
+    context.gateway=createGateway({store:context.store,wallet:fx.createWallet(world),commerce:fx.createMerchant(world),
+      network:'preprod',clock:()=>fixtureClock,...options,...extra});
+    context.port=context.gateway.scoped(agent);
+    return context;
+  };
+  context.row=opId=>context.store.get('SELECT * FROM operations WHERE op_id=?',opId);
+  context.pay=(n=1,intent=direct,who=agent)=>context.gateway.request(who,accountId,intent,key(n));
+  context.step=async(opId,observation)=>{
+    if(observation)world.view['*']=observation;
+    await context.gateway.reconcile();
+    return context.port.getOperation(accountId,opId);
+  };
+  t.after(()=>context.store.close());
+  return context.boot();
+}
+const crash=(c,boundary,mode='direct')=>{
+  c.store.close();
+  const run=spawnSync(process.execPath,['verification/E04/crash-harness.mjs',c.path,join(c.dir,'world.json'),boundary,mode],{encoding:'utf8'});
+  assert.equal(run.signal,'SIGKILL',run.stderr);
+  c.store=null;
+};
+
+test('operation: direct payment advances to confirmed with a receipt and releases its reservation',async t=>{
+  const c=setup(t);
+  const {operation,created}=await c.pay();
+  assert.equal(created,true);
+  assert.equal(operation.phase,'submitted');
+  assert.equal(operation.delivery,'none');
+  let view=await c.port.getAccount(accountId);
+  assert.deepEqual([view.reserved,view.spendable],['3000000','22000000']);
+  await assert.rejects(c.port.getReceipt(accountId,operation.opId),code('NOT_CONFIRMED'));
+  assert.equal((await c.step(operation.opId,{kind:'inMempool'})).phase,'pending');
+  assert.equal((await c.step(operation.opId,included('1'))).phase,'pending');
+  assert.equal((await c.step(operation.opId,included('2'))).phase,'confirmed');
+  const proof=await c.port.getReceipt(accountId,operation.opId);
+  assert.deepEqual([proof.txId,proof.stateRef,proof.outputIndex,proof.amount,proof.depth,proof.delivery],
+    [operation.txId,stateRef,'1','3000000','2','none']);
+  view=await c.port.getAccount(accountId);
+  assert.deepEqual([view.reserved,view.spendable],['0','25000000']);
+  assert.equal((await c.pay(2)).created,true);
+});
+
+test('operation: duplicate intents sign and send once; a changed intent conflicts',async t=>{
+  const c=setup(t);
+  const both=await Promise.all([c.pay(),c.pay()]);
+  assert.deepEqual(both.map(r=>r.created),[true,false]);
+  assert.equal(both[0].operation.opId,both[1].operation.opId);
+  const rotated=await c.pay();
+  assert.equal(rotated.created,false);
+  assert.equal(rotated.operation.opId,both[0].operation.opId);
+  await assert.rejects(c.pay(1,{...direct,amount:'2000000'}),error=>error.code==='IDEMPOTENCY_CONFLICT'&&error.opId===rotated.operation.opId);
+  assert.equal(c.world.read().signed,1);
+  assert.equal(c.world.read().sent.length,1);
+});
+
+test('concurrent_limit: simultaneous intents yield one attempt on the account',async t=>{
+  const c=setup(t);
+  const results=await Promise.allSettled([c.pay(1),c.pay(2),c.pay(3)]);
+  assert.equal(results[0].status,'fulfilled');
+  for(const refused of results.slice(1))assert.equal(refused.reason.code,'BUSY');
+  assert.equal(c.world.read().sent.length,1);
+  assert.equal(c.store.all('SELECT * FROM operations').length,1);
+});
+
+test('operation: refusals and failures before signing are terminal and send nothing',async t=>{
+  const c=setup(t);
+  await assert.rejects(c.pay(1,{...direct,amount:'5000001'}),error=>error.code==='POLICY_DENIED'&&error.opId!==null&&!error.retryable);
+  assert.equal((await c.pay(1,{...direct,amount:'5000001'})).operation.phase,'rejected');
+  for(const [n,fault,expected,phase] of [[2,'preview','PROVIDER_UNAVAILABLE','failed'],[3,'sign','PROVIDER_UNAVAILABLE','failed']]){
+    c.world.faults={[fault]:()=>{throw new Error('driver secret: project_id=SENTINEL');}};
+    await assert.rejects(c.pay(n),error=>error.code===expected&&!error.message.includes('SENTINEL'));
+    c.world.faults={};
+    assert.equal((await c.pay(n)).operation.phase,phase);
+  }
+  assert.equal(JSON.stringify(c.store.all('SELECT * FROM operations')).includes('SENTINEL'),false);
+  assert.equal(c.world.read().sent.length,0);
+  assert.equal((await c.pay(4)).operation.phase,'submitted');
+});
+
+test('gateway_restart: a crash before the attempt is committed sends nothing and frees the account',async t=>{
+  for(const boundary of ['sign','signed']){
+    const c=setup(t);
+    crash(c,boundary);
+    c.boot();
+    const {operation,created}=await c.pay(1);
+    assert.deepEqual([created,operation.phase,operation.txId],[false,'failed',null]);
+    assert.equal(c.world.read().sent.length,0);
+    assert.equal((await c.pay(2)).operation.phase,'submitted');
+  }
+});
+
+test('gateway_restart: a committed unsent attempt replays the same bytes and is never re-signed',async t=>{
+  const c=setup(t);
+  crash(c,'submit');
+  c.boot();
+  await assert.rejects(c.pay(2),code('BUSY'));
+  const {operation,created}=await c.pay(1);
+  assert.deepEqual([created,operation.phase],[false,'authorized']);
+  const committed=c.row(operation.opId);
+  assert.equal((await c.step(operation.opId)).phase,'submitted');
+  const world=c.world.read();
+  assert.equal(world.signed,1);
+  assert.deepEqual(world.sent.map(a=>[a.txId,a.signedCborHex]),[[committed.tx_id,committed.signed_cbor]]);
+});
+
+test('ambiguous_restart: a lost acknowledgement keeps one operation and one transaction',async t=>{
+  const c=setup(t);
+  crash(c,'submitted');
+  c.world.view['*']={kind:'inMempool'};
+  c.boot();
+  const {operation}=await c.pay(1);
+  assert.equal((await c.step(operation.opId)).phase,'pending');
+  assert.equal((await c.step(operation.opId,included())).phase,'confirmed');
+  const world=c.world.read();
+  assert.deepEqual([world.signed,world.sent.length],[1,1]);
+});
+
+test('ambiguous_restart: a transport error holds the account until the chain answers',async t=>{
+  const c=setup(t);
+  c.world.faults.submitted=()=>{throw new Error('socket hang up');};
+  const {operation}=await c.pay();
+  assert.equal(operation.phase,'reconciliation_required');
+  assert.equal(operation.error.code,'RECONCILE_REQUIRED');
+  await assert.rejects(c.pay(2),code('BUSY'));
+  c.world.faults={};
+  assert.equal((await c.step(operation.opId,{kind:'unknown'})).phase,'reconciliation_required');
+  assert.equal((await c.step(operation.opId,{kind:'unseen',slot:'121'})).phase,'reconciliation_required');
+  assert.equal(c.world.read().sent.length,1);
+  assert.equal((await c.step(operation.opId,included())).error,null);
+});
+
+test('lag: an unobserved submission stays held; losing a seen one reopens reconciliation',async t=>{
+  const c=setup(t);
+  const {operation}=await c.pay();
+  for(let i=0;i<3;i++)assert.equal((await c.step(operation.opId,{kind:'unseen'})).phase,'submitted');
+  await assert.rejects(c.pay(2),code('BUSY'));
+  await c.step(operation.opId,{kind:'inMempool'});
+  assert.equal((await c.step(operation.opId,{kind:'unseen',slot:'121'})).phase,'reconciliation_required');
+  assert.equal(c.world.read().signed,1);
+  c.world.faults.observe=()=>{throw new Error('indexer down');};
+  assert.equal((await c.step(operation.opId)).phase,'reconciliation_required');
+});
+
+test('operation: only conclusive chain evidence releases a hold',async t=>{
+  for(const [evidence,error] of [[{kind:'expiredUnspent',depth:'2',slot:'130'},'STALE_STATE'],[{kind:'conflicting',depth:'2'},'STALE_STATE'],
+      [included('2',{success:false,outputs:[]}),'POLICY_DENIED']]){
+    const c=setup(t);
+    const {operation}=await c.pay();
+    await c.step(operation.opId,{...evidence,depth:'1'});
+    await assert.rejects(c.pay(2),code('BUSY'));
+    const done=await c.step(operation.opId,evidence);
+    assert.deepEqual([done.phase,done.error.code,done.delivery],['failed',error,'none']);
+    await assert.rejects(c.port.getReceipt(accountId,operation.opId),code('NOT_CONFIRMED'));
+    assert.equal((await c.port.getAccount(accountId)).reserved,'0');
+    c.world.view['*']={kind:'unseen'};
+    assert.equal((await c.pay(2)).created,true);
+  }
+});
+
+test('operation: a merchant output that differs from the intent is never confirmed',async t=>{
+  for(const outputs of [includedOutputs('2999999'),[],[...includedOutputs(),...includedOutputs()]]){
+    const c=setup(t);
+    const {operation}=await c.pay();
+    assert.equal((await c.step(operation.opId,included('2',{outputs}))).phase,'reconciliation_required');
+    await assert.rejects(c.pay(2),code('BUSY'));
+  }
+});
+
+test('rollback_receipt: a reorg disputes the receipt, fences the account and keeps history',async t=>{
+  const c=setup(t);
+  const {operation}=await c.pay();
+  await c.step(operation.opId,included());
+  const rolled=await c.step(operation.opId,{kind:'rolledBack'});
+  assert.deepEqual([rolled.phase,rolled.delivery],['reconciliation_required','disputed']);
+  assert.equal((await c.port.getReceipt(accountId,operation.opId)).delivery,'disputed');
+  assert.equal((await c.port.getAccount(accountId)).reserved,'3000000');
+  await assert.rejects(c.pay(2),code('BUSY'));
+  c.boot();
+  await assert.rejects(c.pay(2),code('BUSY'));
+  assert.equal((await c.step(operation.opId,included('3'))).phase,'confirmed');
+  assert.equal((await c.port.getReceipt(accountId,operation.opId)).delivery,'none');
+  assert.deepEqual(c.store.all('SELECT event FROM delivery_events ORDER BY id').map(r=>r.event),['disputed','none']);
+  assert.deepEqual(c.store.all('SELECT kind FROM observations ORDER BY id').map(r=>r.kind),['included','rolledBack','included']);
+});
+
+test('operation: restart reads the chain before an account takes new work; finality drops signed bytes',async t=>{
+  const c=setup(t,{finalityDepth:3n});
+  const {operation}=await c.pay();
+  await c.step(operation.opId,included());
+  assert.notEqual(c.row(operation.opId).signed_cbor,null);
+  c.boot();
+  await assert.rejects(c.pay(2),code('BUSY'));
+  await c.step(operation.opId,included('3'));
+  const row=c.row(operation.opId);
+  assert.deepEqual([row.settled,row.signed_cbor,row.tx_id],[1,null,operation.txId]);
+  assert.equal((await c.pay(2)).created,true);
+});
+
+test('operation: a hung port times out into reconciliation instead of holding the lock',async t=>{
+  const c=setup(t,{portTimeoutMs:50});
+  c.world.faults.submitted=()=>new Promise(()=>{});
+  const {operation}=await c.pay();
+  assert.equal(operation.phase,'reconciliation_required');
+});
+
+test('operation: scoped reads hide other principals and other accounts',async t=>{
+  const c=setup(t);
+  const {operation}=await c.pay();
+  const other=c.gateway.scoped({...agent,principalId:'agent-2'});
+  await assert.rejects(other.getOperation(accountId,operation.opId),code('NOT_FOUND'));
+  await assert.rejects(other.getReceipt(accountId,operation.opId),code('NOT_FOUND'));
+  const reader=c.gateway.scoped({...agent,scopes:['read']});
+  await assert.rejects(reader.requestPayment(accountId,direct,key(9)),code('SCOPE_DENIED'));
+  await assert.rejects(reader.preview(accountId,direct),code('SCOPE_DENIED'));
+  await assert.rejects(c.port.getAccount(otherAccount),code('SCOPE_DENIED'));
+  assert.deepEqual((await c.port.getPermissions(accountId)).allowedKinds,['direct','x402']);
+  assert.equal((await c.port.preview(accountId,purchase)).amount,'3000000');
+});
+
+test('reconciled_receipt: x402 quote and attempt are durable before the merchant sees them',async t=>{
+  const c=setup(t);
+  c.world.faults.pay=()=>{
+    const row=c.store.get('SELECT * FROM operations');
+    assert.deepEqual([row.phase,row.purchase_id,row.signed_cbor===null],['authorized',key(1),false]);
+  };
+  const {operation}=await c.pay(1,purchase);
+  assert.deepEqual([operation.phase,operation.delivery],['submitted','delivered']);
+  assert.equal((await c.step(operation.opId,included())).phase,'confirmed');
+  const proof=await c.port.getReceipt(accountId,operation.opId);
+  assert.deepEqual([proof.delivery,proof.resourceId,proof.resource.mediaType],['delivered','report-v1','application/json']);
+  assert.deepEqual([c.world.read().paid.length,c.world.read().sent.length],[1,0]);
+});
+
+test('reconciled_receipt: a lost merchant response is recovered by lookup, payment and delivery apart',async t=>{
+  const c=setup(t);
+  c.world.faults.paid=()=>{throw new Error('response lost');};
+  const {operation}=await c.pay(1,purchase);
+  assert.deepEqual([operation.phase,operation.delivery],['reconciliation_required','waiting']);
+  c.world.faults={lookup:()=>{throw new Error('merchant down');}};
+  const confirmed=await c.step(operation.opId,included());
+  assert.deepEqual([confirmed.phase,confirmed.delivery],['confirmed','waiting']);
+  assert.equal((await c.port.getReceipt(accountId,operation.opId)).resource,null);
+  assert.equal((await c.pay(2,purchase)).created,true);
+  c.world.faults={};
+  await c.gateway.reconcile();
+  assert.equal((await c.port.getOperation(accountId,operation.opId)).delivery,'delivered');
+  assert.equal(c.world.read().paid.filter(a=>a.txId===operation.txId).length,1);
+});
+
+test('ambiguous_restart: killed around the merchant send, the same bytes are used and paid once',async t=>{
+  for(const [boundary,paid] of [['pay',1],['paid',1]]){
+    const c=setup(t);
+    crash(c,boundary,'x402');
+    c.boot();
+    const {operation}=await c.pay(1,purchase);
+    const committed=c.row(operation.opId);
+    await c.step(operation.opId);
+    const world=c.world.read();
+    assert.equal(world.signed,1);
+    assert.equal(world.paid.length,paid);
+    assert.equal(world.paid[0].signedCborHex,committed.signed_cbor);
+    assert.equal((await c.step(operation.opId,included())).delivery,'delivered');
+  }
+});
+
+test('operation: untrusted merchant answers cannot deliver, release or replace anything',async t=>{
+  for(const override of [{resourceHash:'0'.repeat(64)},{txId:'ab'.repeat(32)},{purchaseId:key(99)},{extra:'field'}]){
+    const c=setup(t);
+    c.world.faults.override=override;
+    const {operation}=await c.pay(1,purchase);
+    assert.deepEqual([operation.phase,operation.delivery],['reconciliation_required','waiting']);
+    assert.equal(c.store.all('SELECT * FROM deliveries').length,0);
+  }
+  const c=setup(t);
+  c.world.faults.state='denied';
+  const {operation}=await c.pay(1,purchase);
+  assert.equal((await c.step(operation.opId)).phase,'reconciliation_required');
+  assert.equal(c.world.read().paid.length,1);
+  await assert.rejects(c.pay(2,purchase),code('BUSY'));
+  assert.equal((await c.step(operation.opId,{kind:'expiredUnspent',depth:'2',slot:'130'})).phase,'failed');
+});
+
+test('rollback_receipt: delivered then reorged is disputed with the delivered bytes preserved',async t=>{
+  const c=setup(t);
+  const {operation}=await c.pay(1,purchase);
+  await c.step(operation.opId,included());
+  const rolled=await c.step(operation.opId,{kind:'rolledBack'});
+  assert.equal(rolled.delivery,'disputed');
+  const proof=await c.port.getReceipt(accountId,operation.opId);
+  assert.deepEqual([proof.delivery,proof.resource!==null],['disputed',true]);
+  c.world.faults.state='denied';
+  await c.step(operation.opId,{kind:'unseen'});
+  c.world.faults={};
+  const settled=await c.step(operation.opId,included());
+  assert.deepEqual([settled.phase,settled.delivery],['confirmed','disputed']);
+  assert.equal(c.store.all('SELECT * FROM deliveries').length,1);
+  assert.equal(c.world.read().paid.length,1);
+});
+
+test('rollback_receipt: replay after a reorg reuses the identical bytes in both modes',async t=>{
+  for(const [intent,sends] of [[direct,'sent'],[purchase,'paid']]){
+    const c=setup(t);
+    const {operation}=await c.pay(1,intent);
+    await c.step(operation.opId,included());
+    await c.step(operation.opId,{kind:'unseen'});
+    const world=c.world.read();
+    assert.equal(world.signed,1);
+    assert.equal(world[sends].length,2);
+    assert.deepEqual(world[sends][1],world[sends][0]);
+    assert.equal(c.row(operation.opId).phase,'reconciliation_required');
+    assert.equal((await c.step(operation.opId,included())).phase,'confirmed');
+  }
+});
+
+test('reconciled_receipt: a purchase identity is bound to one operation',async t=>{
+  const c=setup(t);
+  const {operation}=await c.pay(1,purchase);
+  await c.step(operation.opId,included());
+  const second={...agent,principalId:'agent-2'};
+  await assert.rejects(c.pay(1,purchase,second),code('IDEMPOTENCY_CONFLICT'));
+  assert.equal(c.world.read().signed,1);
+});
