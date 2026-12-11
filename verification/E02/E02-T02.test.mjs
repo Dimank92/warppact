@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
 
 for (const args of [['node_modules/typescript/bin/tsc','-p','shared/v1'],['node_modules/typescript/bin/tsc','-p','off-chain/engine'],
   ['node_modules/esbuild/bin/esbuild','off-chain/engine/src/browser.ts','--bundle','--platform=browser','--format=esm','--outfile=off-chain/engine/dist/browser.bundle.js','--log-level=warning']]) {
@@ -318,3 +319,35 @@ test('offline_gateway_recovery: fresh standalone service discovers, builds Close
   await assert.rejects(fetchGlobal(service.origin+'/health'));
 });
 const fetchGlobal=(...args)=>globalThis.fetch(...args);
+
+// DEP-E02-3: the engine and gateway runtimes must not load Mesh providers or the vulnerable npm
+// undici/busboy chain. A child process records every node_modules package resolved by the ESM
+// loader (module.register hook) and every CommonJS module in require.cache.
+function loadedPackages(entries) {
+  const hook=`let port;export function initialize(d){port=d.port;}
+export async function resolve(s,c,next){const r=await next(s,c);const m=/node_modules\\/((?:@[^/]+\\/)?[^/]+)/.exec(r.url);if(m)port.postMessage(m[1]);return r;}`;
+  const program=`import {register,createRequire} from 'node:module';import {pathToFileURL} from 'node:url';
+const seen=new Set(),{port1,port2}=new MessageChannel();port1.on('message',m=>seen.add(m));
+register('data:text/javascript,'+encodeURIComponent(${JSON.stringify(hook)}),{parentURL:pathToFileURL(process.cwd()+'/').href,data:{port:port2},transferList:[port2]});
+for (const entry of ${JSON.stringify(entries)}) await import(entry.startsWith('@')?entry:pathToFileURL(entry).href);
+for (const key of Object.keys(createRequire(import.meta.url).cache)){const m=/node_modules\\/((?:@[^/]+\\/)?[^/]+)/.exec(key);if(m)seen.add(m[1]);}
+await new Promise(r=>setTimeout(r,250));port1.close();process.stdout.write(JSON.stringify([...seen].sort()));`;
+  const result=spawnSync(process.execPath,['--input-type=module','-e',program],{encoding:'utf8',timeout:60000});
+  assert.equal(result.status,0,result.stderr);return JSON.parse(result.stdout);
+}
+test('engine, owner recovery and gateway entry points do not load Mesh providers or npm undici',()=>{
+  const gateway=spawnSync(process.execPath,['node_modules/typescript/bin/tsc','-p','off-chain/gateway'],{encoding:'utf8'});
+  assert.equal(gateway.status,0,gateway.stdout+gateway.stderr);
+  const forbidden=['@meshsdk/core','@meshsdk/provider','@meshsdk/wallet','@utxorpc/sdk','@utxorpc/spec','@connectrpc/connect','@connectrpc/connect-node','undici','@fastify/busboy'];
+  const control=loadedPackages(['@meshsdk/core']);
+  for (const name of ['@meshsdk/provider','undici','@fastify/busboy']) assert.ok(control.includes(name),'detector must see '+name+' behind @meshsdk/core');
+  for (const entries of [['off-chain/engine/dist/index.js'],['off-chain/engine/dist/recovery.js'],['off-chain/gateway/dist/index.js'],
+    ['off-chain/gateway/dist/index.js','off-chain/engine/dist/index.js']]) {
+    const loaded=loadedPackages(entries);
+    assert.deepEqual(loaded.filter(name=>forbidden.includes(name)),[],entries.join(' + '));
+    if (entries.includes('off-chain/engine/dist/index.js')) for (const name of ['@meshsdk/transaction','@meshsdk/common','@meshsdk/core-cst']) assert.ok(loaded.includes(name),name);
+  }
+  for (const file of ['blockfrost','mesh','owner','descriptor','recovery','owner-server','witness','index']) {
+    assert.doesNotMatch(readFileSync(`off-chain/engine/src/${file}.ts`,'utf8'),/from '@meshsdk\/(core|provider|wallet)'/);
+  }
+});

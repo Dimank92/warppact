@@ -1,4 +1,5 @@
-import {customNetwork,networkConfig,type Action,type Protocol,type Utxo} from '@meshsdk/core';
+import {customNetwork,networkConfig,type Action,type Protocol} from '@meshsdk/common';
+import type {Utxo} from '@meshsdk/transaction';
 import {parseDatumCbor,resolveDataHash,scriptHashToBech32} from '@meshsdk/core-cst';
 import {isDeepStrictEqual} from 'node:util';
 import {ContractError,addressBytes,parameterData,parseJson,parseQuantity,schemas,

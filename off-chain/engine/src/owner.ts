@@ -1,4 +1,4 @@
-import {TxBuilder,addWitnesses,minFee,signedKeyHashes,toUtxo,type Utxo} from '@meshsdk/core';
+import {TxBuilder,addWitnesses,minFee,signedKeyHashes,toUtxo,type Utxo} from '@meshsdk/transaction';
 import {isDeepStrictEqual} from 'node:util';
 import {deserializeTx,readTransactionItems} from '@meshsdk/core-cst';
 import {ContractError,addressBytes,enterpriseAddress,parameterData,parseQuantity,schemas,

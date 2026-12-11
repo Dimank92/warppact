@@ -1,5 +1,5 @@
 import {TxBuilder,collateral,collateralReturn,getUtxoMinLovelace,guard,minCoin,minFee,mint,output,spend,toMeshUtxo,toUtxo,validity,
-  type BuiltTx,type OutputPart,type TxBuilderOptions,type TxPart,type Utxo} from '@meshsdk/core';
+  type BuiltTx,type OutputPart,type TxBuilderOptions,type TxPart,type Utxo} from '@meshsdk/transaction';
 import {deserializePlutusScript,deserializeTx,parseDatumCbor,readTransactionItems,resolveDataHash} from '@meshsdk/core-cst';
 import {ContractError,actionData,addressBytes,dataToCbor,datumData,enterpriseAddress,mintData,parseQuantity,schemas,
   type Account,type Draft,type IndexedOutput,type OwnerAction,type OwnerSummary,type SpendAction} from '@warppact/v1';
