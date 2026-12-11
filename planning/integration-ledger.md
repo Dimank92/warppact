@@ -296,17 +296,18 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "e01-t02": "PASSED (PR #16 merged as 68e03e417ebff5275818eb1bdbf5efc38c1d90b7); develop freeze lifted; H1 devnet window released",
     "e03-t01": "PASSED (PR #10 merged as 524c198dd90ac1be71460ae1e7b4d687bcb175ab)",
     "dep-e02-2": "PASSED (PR #20 merged as e8d5385a5ca49a236a3dcbd95c712a28b1087bff)",
-    "registry-e04": "PASSED (PR #23 merged as 5020f407277aae4405894ec10368f9dcf87ecbe9)"
+    "registry-e04": "PASSED (PR #23 merged as 5020f407277aae4405894ec10368f9dcf87ecbe9)",
+    "g3": "PASSED (E04-T01 e8b1626 + isolation probe; PR #24 merged as 770f3296c056d1beb93cef955b03f6145d57b95e)"
   },
   "pr6Review": "Lead review of PR #6 head 1d105373bccfbae69ddab431fcd3503084abf7e3 (strict PASSED on base b3fd69b, log SHA-256 ded0a77f7c7e8d22e0f843cd08c96de8e7f768fe7523d584d390833632ecfe85, operator-local): no correctness or security defect. Not accepted: the head lacks the current develop and the synced tree will differ, so D11 identical-tree reuse does not apply; one strict run on the synced head is required before merge. Low/nit carried to E01-T02: vacuous handler_rejects_bad_mint_redeemer case, testkit guard should also cover validators/account.ak. Spec note for E06/E02: the account script address must never be shown as a plain deposit address. G1 and live WarpPact transactions are NOT claimed.",
   "pr10Status": "Draft. Strict at 42e6763 FAILED at literal inventory (log SHA-256 4fce3c780c76a8662378bc36f7230d64e3f9eea25b53e821b4ab09bb9a871995); devnet phase NOT_RUN. Requires step 2, sync and a fresh strict run at step 4.",
   "queuedAfterPr6": [
-    "E04 PR #22: sync, E04-T01 G3 strict window",
-    "E06 PR #19: sync, Sync checks, strict",
-    "E07 PR #14 (CI0): R1-R3 fixes, final strict, bootstrap",
-    "E02 PR #21: E02-T02 (skipLibCheck approved) when resumed",
+    "Lead PR: REGISTRY-E05 + ledger batch (strict on exact head)",
+    "E05 PR #25: sync once after the lead PR, then exclusive window",
+    "E04-T02: waits for G2",
+    "E02-P: waits for E02-T02 and E07-D",
     "E01-T03: waits for CI0",
-    "Lead ledger increment (pending on foundation/f0)"
+    "E06/E07: managed by the E06/E07 operator"
   ],
   "revisedOrder": "Lead-approved after step 3: PR #13 (DEP-E02) strict and merge before E03 PR #10; PR #11 remains queued for separate latest-base revalidation."
 }
@@ -835,20 +836,24 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "revision": "WP-PLAN-R2",
   "owner": "lead",
   "producer": "E04-T01",
-  "state": "READY_FOR_REVIEW",
+  "state": "PASSED",
   "evidence": [
     "E04-T01 PR #22 merged e8b1626118c76c44711fa0bd6fc20eee50229ac5 (tree 59efa8ad…): strict on exact head PASSED, log 0c83669c…; E04-T01 41/41, log 648139b1…",
-    "OS-user isolation probe (G3-ISOLATION-PROBE-REVIEW): 12/12 PASS by the human operator on H1, script d15b338f…, output 0bc42546…"
+    "OS-user isolation probe (G3-ISOLATION-PROBE-REVIEW): 12/12 PASS by the human operator on H1, script d15b338f…, output 0bc42546…",
+    "PR #24 (probe correction and platform limits, progress-only) merged 770f3296c056d1beb93cef955b03f6145d57b95e at 2026-12-11T05:33:31Z; head c138d3c46f4de4d27a7875fb9babfc9f95d7f5ee, merged tree = head tree 2d4c09cc…; develop 625d6f4 ancestor; diff planning/progress/E04.md only; probe digest re-verified d15b338f…; no gateway/shared/tools/lock/manifest change since d134063; Docs checks passed (lead); Sync log d893570d… (inventory 201, build, E04-T01 41/41) verified by lead; no strict trigger path."
   ],
   "scope": "Qualifies the injected gateway boundary with verified fixtures (D09): scoped agent API, durable SQLite store, idempotency, concurrency, restart/ambiguity/rollback handling, separate signer process with authenticated IPC, and OS-user isolation on macOS.",
   "notCovered": "Real wallet engine (E04-T02, needs G2), real commerce (G4/G5), real delegate key and body-verifying signer backend, Linux isolation, any devnet or Preprod WarpPact transaction.",
   "outstandingConcerns": "VERIFY-CONCERN-COMMERCE-RUNNER (does not affect G3: gateway tests ran via explicit node --test).",
-  "pending": "PR #24 (probe correction and platform limits, progress-only) must sync develop 625d6f4 and merge; G3 becomes PASSED with that merged SHA.",
+  "pending": "None for G3.",
   "consumers": [
     "E04-T02 (also needs G2)",
     "E05-T02/T03 per plan",
     "E07"
-  ]
+  ],
+  "passedAtUTC": "2026-12-11T05:33:31Z",
+  "conditions": "Platform limitations retained (macOS H1 only; Linux not run; environment checks best-effort on macOS; shared daemon IPC group; socket mode not independently tested; fixture backend and dummy key). L1 is NOT dismissed: before any real signer integration (E04-T02 real delegate key/backend), secret files (IPC secret, delegate key, token pepper) must be created with restrictive permissions from creation (umask 077 or open with mode 0600/0640 before any write; no world-readable window), with a test proving it.",
+  "dependents": "Per plan 07 DAG: E04-T02 needs G3 and G2 -> G3 edge satisfied, still WAITING on G2 (E02-T03). E02-P needs E02-T02, E07-D and E04-T01 -> E04-T01 edge satisfied, still WAITING on E02-T02 and E07-D. No task is newly fully released. Optional non-blocking G3 handoff: E05-T02 and E06-T02 may exercise scoped reads, permissions and status against the merged gateway with its explicit test adapter (endpoint/schema at 770f329)."
 }
 ```
 
