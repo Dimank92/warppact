@@ -578,6 +578,38 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "E06-SUPPLEMENTAL-STRICT-83a9f5d",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "host": "H1",
+  "state": "PASSED",
+  "purpose": "Supplements E06-T01 acceptance and closes the failed historical E06 Sync strict on develop 83a9f5d (two WSL2 infrastructure failures on H3, planning/progress/E06.md at Dimank92/warppact 9432d04).",
+  "testedSha": "83a9f5d051ffb36ec1f4396452da42eb0fd3f143",
+  "testedTree": "8ac8255e53f87ffa8e715db876fb387df9c4aa12",
+  "tests": "Clean isolated detached checkout (removed afterwards; no executor worktree touched). Node 22.22.0, npm 10.9.4, Aiken 1.1.24+bacbeb3, just 1.46.0, Yaci 0.12.0. Preflight: no devnet process; 10000/8080/3001/8090 free. npm ci exit 0; artifacts 30 (manifest 77011d6b…). just build then CARDANO_INIT_REQUIRE_DEVNET=1 just test 2026-12-10T20:04:56Z to 20:12:04Z PASSED exit 0: Aiken 62 checks 0 errors, foundation 15/15, inventory 174, imports 26, unit 9 + 1 devnet-deferred, smoke height 36 with 7 validators, integration 10/10 including GiftCard + Settings (376 s). Log SHA-256 963b34c4814bedd8ab630b5aa3a9de363d3b294ce7a5aec22aeeecd01b66e2bc (29,514 bytes, operator-local). Teardown verified.",
+  "limitations": "Exact-tree evidence for 83a9f5d only; not reusable for the E06 fork head f3edb27 (tree a45ade96…) or any other tree. Does not change E06-T01's recorded acceptance basis. H3 WSL2 failures are infrastructure (memory, Yaci Store lag)."
+}
+```
+
+```json
+{
+  "id": "DEP-E02-2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "requestedBy": "E02 (PR #12 comments 2026-12-10T19:18:19Z and 19:21:35Z)",
+  "approvedBy": "technical lead, 2026-12-11",
+  "change": "off-chain/engine/package.json: add dependencies @harmoniclabs/cbor 1.6.0 and blakejs 1.2.1 (both already locked at those versions, Apache-2.0 and MIT); build script becomes `tsc -p . && esbuild src/browser.ts --bundle --platform=browser --format=esm --outfile=dist/browser.bundle.js` using the root-pinned esbuild 0.27.3. package-lock.json: only packages[\"off-chain/engine\"] changed (442 entries before and after; no other version or integrity change), f61b5283… -> 504b7d156d5ecbe7fc4f3aeed070a1bd34dc3366b26aed0b4206547a78c645fd. shared/v1/manifest-v1.json 77011d6b… -> 0febcededbc0ed60801f8cfb122b7ebae88306bd1c74ce3acc17b109304ffca9 (lock hash only; aiken.lock unchanged). No export, interface or shared/v1 source change; dist stays ignored.",
+  "checks": "npm ci exit 0; artifacts 30; imports 26; inventory 177; V1 11/11; engine build exit 0; E02-T01 11/11; npm audit unchanged at 2 critical, 7 high, 9 moderate, no advisory for either new package; browser bundle 18 KB, no import/require/node: references, Node load exports addressBytes, addressKeyHash, dataToCbor, datumData, enterpriseAddress, schemas. Strict: see the PR evidence.",
+  "conditions": "All DEP-E02 audit conditions remain. Additionally: the browser bundle must stay free of Mesh core/provider and Node built-ins; E02-T02 adds a bundle check that fails on any node: or Mesh reference and a browser runtime check of witness assembly. Signature verification uses WebCrypto Ed25519 and fails closed. No local CBOR or crypto primitives.",
+  "state": "READY_FOR_REVIEW",
+  "consumers": [
+    "E02-T02"
+  ]
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
