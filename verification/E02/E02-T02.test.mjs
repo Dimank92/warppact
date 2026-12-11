@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 
-for (const project of ['shared/v1','off-chain/engine']) {
-  const result=spawnSync(process.execPath,['node_modules/typescript/bin/tsc','-p',project],{encoding:'utf8'});
+for (const args of [['node_modules/typescript/bin/tsc','-p','shared/v1'],['node_modules/typescript/bin/tsc','-p','off-chain/engine'],
+  ['node_modules/esbuild/bin/esbuild','off-chain/engine/src/browser.ts','--bundle','--platform=browser','--format=esm','--outfile=off-chain/engine/dist/browser.bundle.js','--log-level=warning']]) {
+  const result=spawnSync(process.execPath,args,{encoding:'utf8'});
   assert.equal(result.status,0,result.stdout+result.stderr);
 }
 const v=await import('../../shared/v1/dist/index.js');
@@ -256,3 +257,59 @@ test('runtime observe passes only authorized validity, checks the input and reje
   await assert.rejects(runtime.wallet.observe('7a'.repeat(32),f.stateRef),{code:'PROVIDER_UNAVAILABLE'});
   await assert.rejects(runtime.wallet.observe('bad',f.stateRef),{code:'INVALID_INPUT'});
 });
+
+test('offline_gateway_recovery: fresh standalone service discovers, builds Close and accepts only the owner witness',async()=>{
+  for (const file of ['recovery','owner','owner-server','blockfrost','descriptor','mesh']) {
+    assert.doesNotMatch((await import('node:fs')).readFileSync(`off-chain/engine/dist/${file}.js`,'utf8'),/gateway|signer\.js|@warppact\/(sdk|commerce|mcp)/);
+  }
+  const m=await import('@meshsdk/core'),c=await import('@meshsdk/core-cst'),core=c;
+  const key=await fixtures.fixtureOwnerKey(),owner=key.keyHash,ownerAddress=v.enterpriseAddress(owner);
+  const blueprint=fixtures.fixtureBlueprint(),blueprintHash=await v.sha256(blueprint);
+  const chain=fixtures.fakeChain(),ada=q=>[{unit:'lovelace',quantity:q}];
+  const scripts=await e.createScriptSource({blueprint,blueprintHash,network:'devnet',genesisHash:chain.profile.genesisHash});
+  const instance=await scripts.derive(owner,f.seedRef),marker=instance.scriptHash+'5750';
+  const p=m.DEFAULT_PROTOCOL_PARAMETERS;
+  chain.setParams({coins_per_utxo_size:String(p.coinsPerUtxoSize),collateral_percent:p.collateralPercent,decentralisation_param:0,key_deposit:String(p.keyDeposit),
+    pool_deposit:String(p.poolDeposit),min_pool_cost:p.minPoolCost,min_fee_a:p.minFeeA,min_fee_b:p.minFeeB,max_block_size:p.maxBlockSize,max_block_header_size:p.maxBlockHeaderSize,
+    max_tx_size:p.maxTxSize,max_collateral_inputs:p.maxCollateralInputs,max_val_size:String(p.maxValSize),price_mem:p.priceMem,price_step:p.priceStep,max_tx_ex_mem:p.maxTxExMem,
+    max_tx_ex_steps:p.maxTxExSteps,max_block_ex_mem:p.maxBlockExMem,max_block_ex_steps:p.maxBlockExSteps,min_fee_ref_script_cost_per_byte:p.minFeeRefScriptCostPerByte,
+    cost_models_raw:{PlutusV1:m.DEFAULT_V1_COST_MODEL_LIST,PlutusV2:m.DEFAULT_V2_COST_MODEL_LIST,PlutusV3:m.DEFAULT_V3_COST_MODEL_LIST}});
+  chain.setEvaluate(body=>({result:{EvaluationResult:Object.fromEntries((core.transactionPrototypeFromHex(String(body)).witness_set.redeemers??[])
+    .map(r=>[r.tag.type.toLowerCase()+':'+Number(r.index),{memory:100000,steps:100000000}]))}}));
+  chain.block(5);
+  chain.addTx({hash:'66'.repeat(32),mint:1,inputs:[{ref:f.seedRef,address:ownerAddress,amount:ada('110000000')}],
+    outputs:[{address:instance.address,amount:[...ada('105000000'),{unit:marker,quantity:'1'}],inline_datum:v.dataToCbor(v.datumData(f.initialDatum))}]});
+  chain.addTx({hash:'f0'.repeat(32),outputs:[{address:ownerAddress,amount:ada('200000000')},{address:ownerAddress,amount:ada('5000000')}]});
+  chain.block(6);chain.block(7);
+  const clock=()=>BigInt(chain.profile.genesis.systemStartMs)+BigInt(chain.tip().slot)*1000n;
+  const descriptor={accountId:'devnet:'+instance.scriptHash+'.5750',ownerKeyHash:owner,seedRef:f.seedRef,scriptHash:instance.scriptHash,
+    blueprintHash,creationTxId:'66'.repeat(32),genesisHash:chain.profile.genesisHash};
+  let down=false;const fetch=(url,init)=>down?Promise.reject(new Error('provider-secret-sentinel')):chain.fetch(url,init);
+  const code='cd'.repeat(32),bundle=(await import('node:fs')).readFileSync('off-chain/engine/dist/browser.bundle.js','utf8');
+  const service=await e.startRecovery({provider:{...chain.profile,fetch},blueprint,blueprintHash,ownerKeyHash:owner,descriptors:[descriptor],operatorCode:code,port:0,browserBundle:bundle,clock});
+  try {
+    const call=(path,body,cookie)=>fetchGlobal(service.origin+path,body===undefined?{headers:cookie?{cookie}:{}}:
+      {method:'POST',headers:{origin:service.origin,'content-type':'application/json',...(cookie?{cookie}:{})},body:JSON.stringify(body)});
+    assert.equal((await (await call('/health')).json()).ready,true);
+    const paired=await call('/owner/v1/session',{code});assert.equal(paired.status,200);const cookie=paired.headers.get('set-cookie').split(';')[0];
+    assert.deepEqual(await (await call('/owner/v1/accounts',undefined,cookie)).json(),[descriptor]);
+    const account=await (await call('/owner/v1/accounts/'+encodeURIComponent(descriptor.accountId),undefined,cookie)).json();
+    assert.deepEqual([account.confidence,account.principal,account.reserve,account.stateRef],['confirmed','100000000','5000000','66'.repeat(32)+'#0']);
+    const asCbor=u=>c.toTxUnspentOutput(m.toMeshUtxo(u)).toCbor(),utxo=(i,q)=>({txHash:'f0'.repeat(32),outputIndex:i,address:ownerAddress,value:{lovelace:BigInt(q)}});
+    const request={descriptor,ownerAction:{kind:'Close'},walletUtxos:[asCbor(utxo(0,'200000000'))],changeAddress:ownerAddress,collateralUtxos:[asCbor(utxo(1,'5000000'))]};
+    const response=await call('/owner/v1/build',request,cookie);assert.equal(response.status,200,await response.clone().text());
+    const {draft,summary}=await response.json();
+    assert.equal(summary.outputs[0].address,ownerAddress);assert.equal(summary.outputs[0].lovelace,'105000000');
+    const w=await import('../../off-chain/engine/dist/browser.bundle.js'),checked=w.verifyOwnerDraft(draft,summary,request);
+    const witnesses=await key.witnessSet(draft.bodyCborHex),signed=await w.assemble(draft,witnesses);
+    assert.equal(w.bodyHash(signed),checked.txId);
+    assert.equal(w.bodyHash(await service.owner.assemble(draft,witnesses)),checked.txId);
+    await assert.rejects(service.owner.assemble(draft,await key.witnessSet(draft.bodyCborHex,{key:new Uint8Array(32).fill(9)})),{code:'SIGN_DENIED'});
+    chain.block(8);chain.addTx({hash:'f1'.repeat(32),inputs:[{ref:'f0'.repeat(32)+'#0'}],outputs:[{address:ownerAddress,amount:ada('199000000')}]});chain.block(9);
+    const stale=await call('/owner/v1/build',request,cookie);assert.equal(stale.status,409);assert.equal((await stale.json()).code,'STALE_STATE');
+    down=true;const unavailable=await call('/owner/v1/accounts/'+encodeURIComponent(descriptor.accountId),undefined,cookie);
+    assert.equal(unavailable.status,503);assert.doesNotMatch(await unavailable.text(),/sentinel/);
+  } finally {await service.close();}
+  await assert.rejects(fetchGlobal(service.origin+'/health'));
+});
+const fetchGlobal=(...args)=>globalThis.fetch(...args);
