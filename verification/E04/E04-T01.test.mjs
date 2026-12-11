@@ -142,7 +142,7 @@ test('auth: secret files must be private and well formed',t=>{
 });
 
 const {createGateway}=await import('../../off-chain/gateway/dist/operations.js');
-const {spawnSync}=await import('node:child_process');
+const {spawn,spawnSync}=await import('node:child_process');
 const fx=await import('./fixtures.mjs');
 const {direct,purchase,key,included,includedOutputs,stateRef}=fx;
 const agent={principalId:'agent-1',accountId,scopes:['read','preview','pay']};
@@ -474,4 +474,113 @@ test('reconciled_receipt: a purchase identity is bound to one operation',async t
   const second={...agent,principalId:'agent-2'};
   await assert.rejects(c.pay(1,purchase,second),code('IDEMPOTENCY_CONFLICT'));
   assert.equal(c.world.read().signed,1);
+});
+
+const {startSignerWorker}=await import('../../off-chain/gateway/dist/signer-worker.js');
+const {createSignerClient,ipcMac,MAX_FRAME}=await import('../../off-chain/gateway/dist/signer-ipc.js');
+const {createConnection,createServer}=await import('node:net');
+const {randomBytes}=await import('node:crypto');
+const {once}=await import('node:events');
+
+const signing=async()=>{
+  const wallet=fx.createWallet(fx.createWorld());
+  const preview=await wallet.preview(accountId,direct,null);
+  return {preview,draft:await wallet.buildPay(preview,preview.stateRef),wallet};
+};
+async function signer(t,overrides={}) {
+  const dir=scratch(t),socketPath=join(dir,'signer.sock'),secret=randomBytes(32);
+  const backend=fx.createWallet(fx.createWorld());
+  const worker=await startSignerWorker({socketPath,secret,backend,accounts:new Set([accountId]),clock:()=>fixtureClock,...overrides});
+  t.after(()=>worker.close());
+  return {socketPath,secret,client:createSignerClient({socketPath,secret,timeoutMs:2000})};
+}
+const raw=(socketPath,write)=>new Promise(resolve=>{
+  const socket=createConnection(socketPath);let received='';
+  socket.on('data',chunk=>{received+=chunk;if(received.split('\n').length===2)write(socket,JSON.parse(received.split('\n')[0]));});
+  socket.on('error',()=>{});
+  socket.on('close',()=>resolve(received.split('\n').filter(Boolean).slice(1)));
+});
+
+test('signer: one typed method over a private socket, authenticated both ways',async t=>{
+  const s=await signer(t),{draft,preview}=await signing();
+  assert.equal(statSync(s.socketPath).mode&0o777,0o600);
+  const attempt=await s.client.authorizePay(draft,preview);
+  assert.deepEqual([attempt.inputRef,attempt.validToSlot],[draft.inputRef,draft.validToSlot]);
+  const stranger=createSignerClient({socketPath:s.socketPath,secret:randomBytes(32),timeoutMs:500});
+  await assert.rejects(stranger.authorizePay(draft,preview),code('PROVIDER_UNAVAILABLE'));
+});
+
+test('signer: refuses foreign accounts, other inputs, expiry, extra methods and oversized frames',async t=>{
+  const s=await signer(t),{draft,preview}=await signing();
+  await assert.rejects(s.client.authorizePay(draft,{...preview,accountId:otherAccount}),code('SIGN_DENIED'));
+  await assert.rejects(s.client.authorizePay({...draft,inputRef:'ab'.repeat(32)+'#1'},preview),code('SIGN_DENIED'));
+  await assert.rejects(s.client.authorizePay(draft,{...preview,expiresAtMs:String(fixtureClock)}),code('STALE_STATE'));
+  for(const request of [{v:1,method:'signBytes',draft,preview},{v:1,method:'authorizePay',draft,preview,bytes:'00'}]){
+    const [reply]=await raw(s.socketPath,(socket,hello)=>socket.write(JSON.stringify({...request,mac:ipcMac(s.secret,'request',hello.nonce,request)})+'\n'));
+    assert.deepEqual([JSON.parse(reply).ok,JSON.parse(reply).code],[false,'SIGN_DENIED']);
+  }
+  assert.deepEqual(await raw(s.socketPath,socket=>socket.write('x'.repeat(MAX_FRAME+10))),[]);
+  assert.deepEqual(await raw(s.socketPath,socket=>socket.write('{"v":1,"v":1}\n')),[]);
+  await s.client.authorizePay(draft,preview);
+});
+
+test('signer: one signature at a time per account, and no backend means refusal',async t=>{
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const inner=fx.createWallet(fx.createWorld());
+  const s=await signer(t,{backend:{async authorizePay(...args){await gate;return inner.authorizePay(...args);}}});
+  const {draft,preview}=await signing();
+  const first=s.client.authorizePay(draft,preview);
+  await new Promise(resolve=>setTimeout(resolve,50));
+  await assert.rejects(s.client.authorizePay(draft,preview),code('BUSY'));
+  release();await first;
+
+  const closed=await signer(t,{backend:null});
+  await assert.rejects(closed.client.authorizePay(draft,preview),code('PROVIDER_UNAVAILABLE'));
+});
+
+test('signer: rejects an impostor socket and an exposed or occupied socket path',async t=>{
+  const dir=scratch(t),socketPath=join(dir,'rogue.sock');
+  const rogue=createServer(socket=>{
+    socket.write(JSON.stringify({v:1,nonce:'a'.repeat(64)})+'\n');
+    socket.once('data',()=>socket.end(JSON.stringify({v:1,ok:true,attempt:{},mac:'0'.repeat(64)})+'\n'));
+  });
+  rogue.listen(socketPath);await once(rogue,'listening');t.after(()=>rogue.close());
+  const {draft,preview}=await signing();
+  await assert.rejects(createSignerClient({socketPath,secret:randomBytes(32)}).authorizePay(draft,preview),code('SIGN_DENIED'));
+
+  const options={secret:randomBytes(32),backend:null,accounts:new Set()};
+  await assert.rejects(startSignerWorker({...options,socketPath}),/already listening/);
+  const file=join(dir,'file');writeFileSync(file,'');
+  await assert.rejects(startSignerWorker({...options,socketPath:file}),/occupied/);
+  chmodSync(dir,0o755);
+  await assert.rejects(startSignerWorker({...options,socketPath:join(dir,'new.sock')}),/open to other users/);
+});
+
+test('signer: a gateway signs through a separate signer process and survives its loss',async t=>{
+  const dir=scratch(t),socketPath=join(dir,'signer.sock'),secretPath=join(dir,'ipc.key');
+  const secret=loadSecret(secretPath,{create:true});
+  const script=`
+    const {startSignerWorker}=await import('./off-chain/gateway/dist/signer-worker.js');
+    const {loadSecret}=await import('./off-chain/gateway/dist/auth.js');
+    const {accountId,fixtureClock}=await import('@warppact/v1/testing');
+    const fx=await import('./verification/E04/fixtures.mjs');
+    await startSignerWorker({socketPath:${JSON.stringify(socketPath)},secret:loadSecret(${JSON.stringify(secretPath)}),
+      backend:fx.createWallet(fx.createWorld()),accounts:new Set([accountId]),clock:()=>fixtureClock});
+    console.log('ready');`;
+  const child=spawn(process.execPath,['--input-type=module','-e',script],{stdio:['ignore','pipe','inherit']});
+  t.after(()=>child.kill('SIGKILL'));
+  await once(child.stdout,'data');
+  const c=setup(t);
+  const client=createSignerClient({socketPath,secret,timeoutMs:2000});
+  c.store.close();c.store=openStore(c.path,{exclusive:true});
+  c.gateway=createGateway({store:c.store,wallet:{...fx.createWallet(c.world),authorizePay:client.authorizePay},
+    commerce:null,network:'preprod',clock:()=>fixtureClock});
+  c.port=c.gateway.scoped(agent);
+  const {operation}=await c.pay();
+  assert.equal(operation.phase,'submitted');
+  await c.step(operation.opId,included());
+  child.kill('SIGKILL');await once(child,'exit');
+  await assert.rejects(c.pay(2),code('PROVIDER_UNAVAILABLE'));
+  assert.equal(c.world.read().sent.length,1);
 });
