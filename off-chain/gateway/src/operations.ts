@@ -18,6 +18,8 @@ const RETRYABLE:readonly ErrorCode[]=['PROVIDER_UNAVAILABLE','COMMERCE_UNAVAILAB
 
 export function createGateway(options:GatewayOptions) {
   const {store,wallet,commerce,network}=options;
+  // Startup recovery assumes no other process is part-way through signing against this database.
+  if(!store.exclusive)throw new Error('The gateway needs a store opened with {exclusive:true}');
   const clock=options.clock??(()=>BigInt(Date.now()));
   const portTimeoutMs=options.portTimeoutMs??60000;
   const reconciler=createReconciler({store,wallet,commerce,clock,portTimeoutMs,finalityDepth:options.finalityDepth??2160n});

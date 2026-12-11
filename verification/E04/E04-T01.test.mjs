@@ -684,7 +684,7 @@ test('owner activity: one-time pairing, strict cookie, own account only, no agen
 
 test('owner activity: pagination, code and session expiry, and pairing back-off',async t=>{
   let time=fixtureClock;
-  const store=openStore(join(scratch(t),'gateway.sqlite'));
+  const store=openStore(join(scratch(t),'gateway.sqlite'),{exclusive:true});
   t.after(()=>store.close());
   const gateway=createGateway({store,wallet:fx.createWallet(fx.createWorld()),commerce:null,network:'preprod',clock:()=>time});
   const {createOwnerActivity}=await import('../../off-chain/gateway/dist/owner-activity.js');
@@ -730,4 +730,11 @@ test('operator commands: tokens reach only a private file and live serving fails
     assert.equal(run.status,1);
     assert.match(run.stderr,/PROVIDER_UNAVAILABLE/);
   }
+});
+
+test('gateway_restart: only the exclusive database holder can serve',t=>{
+  const path=join(scratch(t),'gateway.sqlite');
+  const serving=openStore(path,{exclusive:true}),admin=openStore(path);
+  t.after(()=>{admin.close();serving.close();});
+  assert.throws(()=>createGateway({store:admin,wallet:fx.createWallet(fx.createWorld()),commerce:null,network:'preprod'}),/exclusive/);
 });

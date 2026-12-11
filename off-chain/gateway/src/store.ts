@@ -6,6 +6,8 @@ import {DatabaseSync} from 'node:sqlite';
 
 export type Row = Record<string,any>;
 export type Store = {
+  /** True when this handle holds the single-serving-instance lock. */
+  readonly exclusive:boolean;
   /** Runs synchronous work under BEGIN IMMEDIATE; any throw rolls everything back. */
   tx<T>(work:()=>T):T;
   get(sql:string,...args:any[]):Row|undefined;
@@ -36,7 +38,7 @@ function acquireInstanceLock(path:string):()=>void {
       rmSync(lock,{force:true});
     }
   }
-  throw new Error('Another gateway instance holds this database');
+  throw new Error(`Another gateway instance holds this database (lock file ${lock})`);
 }
 
 function migrate(db:DatabaseSync,directory:string):void {
@@ -77,6 +79,7 @@ export function openStore(path:string,options:{exclusive?:boolean;migrations?:st
   }catch(error){release();throw error;}
   let inTransaction=false,closed=false;
   return {
+    exclusive:options.exclusive===true,
     tx(work){
       if(inTransaction)return work();
       db.exec('BEGIN IMMEDIATE');inTransaction=true;
