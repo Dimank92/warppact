@@ -789,7 +789,7 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "id": "G3-ISOLATION-PROBE-REVIEW",
   "revision": "WP-PLAN-R2",
   "owner": "lead",
-  "state": "READY_FOR_REVIEW",
+  "state": "PASSED",
   "prNumber": 24,
   "headSha": "d134063e0151a0fffec8dabc4e0d3b2d6fe3843d",
   "base": "e8b1626118c76c44711fa0bd6fc20eee50229ac5",
@@ -797,7 +797,17 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "review": "Lead re-extracted the isolation-probe block from planning/progress/E04.md at d134063 with the documented awk command: SHA-256 matches. P1 resolved (accepted alternative to the sticky directory): run/ is root-owned 0755; root pre-creates each PID file and chowns it to its role user; cleanup signals a PID only if >1, owned by the expected user and running this run's probe path; survivors are reported. Privilege separation: root runs only shell tools (cp, chmod, chown, id, ps, pgrep, kill, rm) and never repository JavaScript, which runs only via sudo -u with env -i; three distinct non-root users enforced; agent must not be in the IPC group; dummy key, fixture backend, no chain or network; temporary directory removed. Local users checked read-only on H1: nobody (uid 4294967294), daemon (uid 1, IPC group daemon), _www (uid 70, not in daemon).",
   "findings": "Low L1: between `chmod 755 $ISO` and the signer-file chmods, ipc.key (per-run random) and the dummy delegate key are briefly world-readable; the signer has not started and the measured end state is unaffected; tighten in a later revision. Low L2: stray fence fragment (lines 124-126 of E04.md) renders as a bogus block; extraction unaffected. Info: P2/P3 platform limits recorded; macOS-only result.",
   "decision": "Approved for a single manual run by the human operator as root on H1 from a clean detached checkout of d134063. No agent executes sudo.",
-  "acceptance": "failures: 0 with 12 PASS; post platform, users, IPC group, printed script SHA-256 (must equal d15b338f…) and full output on PR #24. G3 remains NOT CLAIMED until the lead reviews that evidence."
+  "acceptance": "failures: 0 with 12 PASS; post platform, users, IPC group, printed script SHA-256 (must equal d15b338f…) and full output on PR #24. G3 remains NOT CLAIMED until the lead reviews that evidence.",
+  "operatorRun": {
+    "by": "human operator (technical lead), H1, 2026-12-11 ~05:48Z; no agent executed sudo",
+    "commit": "d134063e0151a0fffec8dabc4e0d3b2d6fe3843d (clean detached checkout; npm ci and just build passed)",
+    "scriptSha256": "d15b338f616b5e6144207ad51a0b8df7c6b51e6ea7cdff0b7e4637cb95a93a21 (printed by the script; matches review)",
+    "result": "12/12 PASS, failures: 0, exit 0 (operator-reported), control=0. DENIED: agent reads delegate key, IPC secret, gateway database, token hashing key; agent connects to signer; agent reads signer and gateway environment; gateway reads delegate key; signer reads gateway database. ALLOWED: gateway reads IPC secret; gateway signs through socket; signer reads delegate key.",
+    "platform": "Darwin 27.3.0 arm64",
+    "users": "signer nobody (uid 4294967294); gateway daemon (uid 1); agent _www (uid 70); IPC group daemon",
+    "outputLog": "$HOME/warppact-work/evidence/E04/isolation-d134063.log (operator-local), 1,864 bytes, SHA-256 0bc42546fb0f238498094f3372a5741098e57eb70e6c58a25e62a911ddc9169f; lead read the complete output. Two 'Terminated: 15' job notices are the cleanup signalling the role processes; no leftover-process warning; lead confirmed no probe process and no /Users/Shared/wp-e04-iso.* directory afterwards. node:sqlite ExperimentalWarning expected (D06)."
+  },
+  "limitations": "macOS H1 only; Linux not run. The two environment checks are best-effort on macOS (ps eww omits other users' environments). IPC group is the shared system group daemon (disposable probe only; production needs a dedicated IPC group). The agent's socket refusal comes from directory permissions; socket mode 0660 is not tested on its own. Fixture backend and dummy key: no real delegate key, no body-verifying backend (E04-T02). L1 brief secret-file exposure window before the signer starts (does not affect the measured end state)."
 }
 ```
 
@@ -816,6 +826,43 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "E03-T02",
     "G4"
   ]
+}
+```
+
+```json
+{
+  "id": "G3",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "producer": "E04-T01",
+  "state": "READY_FOR_REVIEW",
+  "evidence": [
+    "E04-T01 PR #22 merged e8b1626118c76c44711fa0bd6fc20eee50229ac5 (tree 59efa8ad…): strict on exact head PASSED, log 0c83669c…; E04-T01 41/41, log 648139b1…",
+    "OS-user isolation probe (G3-ISOLATION-PROBE-REVIEW): 12/12 PASS by the human operator on H1, script d15b338f…, output 0bc42546…"
+  ],
+  "scope": "Qualifies the injected gateway boundary with verified fixtures (D09): scoped agent API, durable SQLite store, idempotency, concurrency, restart/ambiguity/rollback handling, separate signer process with authenticated IPC, and OS-user isolation on macOS.",
+  "notCovered": "Real wallet engine (E04-T02, needs G2), real commerce (G4/G5), real delegate key and body-verifying signer backend, Linux isolation, any devnet or Preprod WarpPact transaction.",
+  "outstandingConcerns": "VERIFY-CONCERN-COMMERCE-RUNNER (does not affect G3: gateway tests ran via explicit node --test).",
+  "pending": "PR #24 (probe correction and platform limits, progress-only) must sync develop 625d6f4 and merge; G3 becomes PASSED with that merged SHA.",
+  "consumers": [
+    "E04-T02 (also needs G2)",
+    "E05-T02/T03 per plan",
+    "E07"
+  ]
+}
+```
+
+```json
+{
+  "id": "E06-T02-MERGE",
+  "revision": "WP-PLAN-R2",
+  "owner": "E06",
+  "prNumber": 19,
+  "state": "RECORDED",
+  "mergedSha": "625d6f4cd066f14e6215fa88503774dd056de1af",
+  "mergedAtUTC": "2026-12-11T05:18:01Z",
+  "mergedBy": "Dimank92",
+  "note": "Merged on the E06/E07 operator side. Per the technical lead's instruction, E06 and E07 are handled by that operator; the lead session did not review this merge's final evidence and records the fact only. Changed paths: off-chain/web/*, verification/E06/*, planning/progress/E06.md (no strict trigger path)."
 }
 ```
 
