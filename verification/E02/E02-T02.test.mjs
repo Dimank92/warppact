@@ -69,6 +69,30 @@ test('slot validity uses the injected era and an upper time strictly below expir
   assert.throws(()=>e.validityWindow({...era,slotLengthMs:'0'},f.account.point,f.fixtureClock,null),{code:'INVALID_INPUT'});
 });
 
+test('Pay rejects cap, lifetime, principal, revocation and exact expiry boundaries; regrant preserves history',()=>{
+  const c={ownerKeyHash:f.ownerKeyHash,signerKeyHash:f.delegateKeyHash,upperTimeMs:f.fixtureClock+30000n};
+  for(const [account,amount,upper] of [[f.account,'5000001',c.upperTimeMs],
+    [{...f.afterPay,spendable:'1000000',policy:{...f.afterPay.policy,ceiling:'4000000',cap:'4000000'}},'1000001',c.upperTimeMs],
+    [{...f.account,principal:'1',spendable:'1'},'2',c.upperTimeMs],
+    [{...f.account,spendable:'0',policy:{...f.account.policy,enabled:false,delegateKeyHash:null,payTo:null,cap:'0',expiryMs:'0'}},'1',c.upperTimeMs],
+    [f.account,'1',BigInt(f.account.policy.expiryMs)]]) {
+    const signer=account.policy.delegateKeyHash??f.delegateKeyHash;
+    assert.throws(()=>e.accountTransition(account,{kind:'Pay',amount},{...c,signerKeyHash:signer,upperTimeMs:upper}),
+      {code:account.policy.delegateKeyHash===null?'SIGN_DENIED':'POLICY_DENIED'});
+  }
+  const revoked=e.accountTransition(f.afterPay,{kind:'Revoke'},{...c,signerKeyHash:f.ownerKeyHash});
+  const account={...f.afterPay,seq:revoked.datum.seq,policy:{...f.afterPay.policy,enabled:false,delegateKeyHash:null,payTo:null,cap:'0',expiryMs:'0'},spendable:'0'};
+  const regrant=e.accountTransition(account,{...f.actions.Set,limit:'20000000'},{...c,signerKeyHash:f.ownerKeyHash});
+  assert.equal(regrant.datum.spent,'3000000');assert.equal(regrant.datum.ceiling,'20000000');
+});
+
+test('concurrent pairing consumes the operator code once',async()=>{
+  const origin='http://127.0.0.1:8522',code='ab'.repeat(32);
+  const handler=e.createOwnerHandler({origin,operatorCode:code,ownerKeyHash:f.ownerKeyHash,owner:f.createOwnerFixture('fixture'),descriptors:[],clock:()=>f.fixtureClock});
+  const pair=()=>handler(new Request(origin+'/owner/v1/session',{method:'POST',headers:{host:'127.0.0.1:8522',origin,'content-type':'application/json'},body:JSON.stringify({code})}));
+  assert.deepEqual((await Promise.all([pair(),pair()])).map(r=>r.status).sort(),[200,401]);
+});
+
 test('offline_gateway_recovery: owner handler authenticates independently and builds canonical Close',async()=>{
   const origin='http://127.0.0.1:8522',code='ab'.repeat(32);
   const handler=e.createOwnerHandler({origin,operatorCode:code,ownerKeyHash:f.ownerKeyHash,owner:f.createOwnerFixture('fixture'),descriptors:[descriptor],clock:()=>f.fixtureClock});
@@ -164,4 +188,33 @@ test('cost_separation: Pay preserves reserve and rejects under-minimum outputs a
   await assert.rejects(e.buildUnsigned({...pay,environment:{...base.environment,params:{...base.environment.params,minFeeB:2000001}}}),{code:'COST_LIMIT'});
   await assert.rejects(e.buildUnsigned({...pay,feeInputs:[{...pay.feeInputs[0],value:{lovelace:5000001n}}]}),{code:'COST_LIMIT'});
   await assert.rejects(e.buildUnsigned({...pay,environment:{...base.environment,evaluator:null}}),{code:'PROVIDER_UNAVAILABLE'});
+  await assert.rejects(e.buildUnsigned({...pay,state:{...base.state,value:{...base.state.value,lovelace:104999999n}}}),{code:'INVALID_INPUT'});
+  await assert.rejects(e.buildUnsigned({...pay,collateralInput:pay.feeInputs[0]}),{code:'INVALID_INPUT'});
+  await assert.rejects(e.buildUnsigned({...pay,feeInputs:[{...pay.feeInputs[0],address:v.enterpriseAddress(f.ownerKeyHash)}]}),{code:'INVALID_INPUT'});
+  await assert.rejects(e.buildUnsigned({...pay,validity:{...pay.validity,until:pay.validity.from}}),{code:'INVALID_INPUT'});
+  await assert.rejects(e.buildUnsigned({...base,action:{kind:'Create',ownerKeyHash:f.ownerKeyHash,seedRef:'ee'.repeat(32)+'#0',principal:'100000000',reserve:'5000000'},account:null,state:null}),{code:'INVALID_INPUT'});
+});
+
+test('fresh owner runtime discovers descriptors without gateway state and refuses stale wallet inputs',async()=>{
+  const base=await fixtures.fixtureBuildInputs(e,v,f),m=await import('@meshsdk/core'),c=await import('@meshsdk/core-cst');
+  const source=await e.createScriptSource({blueprint:fixtures.fixtureBlueprint(),blueprintHash:base.instance.blueprintHash,network:'devnet',genesisHash:'cc'.repeat(32)});
+  const imported={accountId:base.account.accountId,ownerKeyHash:f.ownerKeyHash,seedRef:f.seedRef,scriptHash:base.instance.scriptHash,
+    blueprintHash:base.instance.blueprintHash,creationTxId:'66'.repeat(32),genesisHash:'cc'.repeat(32)};
+  let unspent=true,created=true,now=f.fixtureClock;
+  const provider={network:'devnet',genesisHash:imported.genesisHash,
+    async health(){return {ready:true,genesisHash:this.genesisHash};},
+    async verifyCreation(){return created;},
+    async context(){return {environment:base.environment,era:{zeroTimeMs:(f.fixtureClock-100000n).toString(),zeroSlot:'0',slotLengthMs:'1000',ttlSlots:'30'},point:f.account.point};},
+    async resolve(refs){return unspent?[base.state,...base.feeInputs,base.collateralInput].filter(u=>refs.includes(u.txHash+'#'+u.outputIndex)):[];},
+    async snapshot(){return {point:f.account.point,canonical:true,outputs:[{stateRef:f.stateRef,address:base.instance.address,
+      values:[{unit:'lovelace',quantity:'105000000'},{unit:base.instance.scriptHash+'.5750',quantity:'1'}],datum:v.datumData(f.datum),depth:'2'}]};}};
+  const runtime=e.createEngineRuntime({ownerKeyHash:f.ownerKeyHash,provider,scripts:source,clock:()=>now,descriptors:[imported],signer:null,delegateFunds:null});
+  assert.equal((await runtime.discover(imported)).confidence,'confirmed');
+  const asCbor=u=>c.toTxUnspentOutput(m.toMeshUtxo(u)).toCbor();
+  const request={descriptor:imported,ownerAction:{kind:'Close'},walletUtxos:base.feeInputs.map(asCbor),changeAddress:base.changeAddress,collateralUtxos:[asCbor(base.collateralInput)]};
+  const built=await runtime.owner.build(request);assert.equal(built.summary.action,'Close');
+  const changed=structuredClone(built.draft);changed.fee='1';await assert.rejects(runtime.owner.assemble(changed,'a0'),{code:'INVALID_INPUT'});
+  await assert.rejects(runtime.descriptorForDraft(built.draft),{code:'SCOPE_DENIED'});
+  unspent=false;await assert.rejects(runtime.owner.build(request),{code:'STALE_STATE'});unspent=true;
+  created=false;await assert.rejects(runtime.discover(imported),{code:'NOT_CONFIRMED'});
 });
