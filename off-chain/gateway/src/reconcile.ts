@@ -73,13 +73,15 @@ export function createReconciler({store,wallet,commerce,clock,finalityDepth,port
     if(delivery!==row.delivery){set(opId,{delivery});event(opId,delivery);}
   }
 
+  // updatedAt moves only when something changed, however often the chain is polled.
   const ambiguous=(opId:string)=>store.tx(()=>{
-    set(opId,{phase:'reconciliation_required',settled:0,error:JSON.stringify(refuse('RECONCILE_REQUIRED',opId).toJSON())});
+    if(load(opId).phase!=='reconciliation_required')
+      set(opId,{phase:'reconciliation_required',settled:0,error:JSON.stringify(refuse('RECONCILE_REQUIRED',opId).toJSON())});
     refreshDelivery(opId);
   });
 
   /** The chain contradicts a recorded confirmation or failure: fence the account until it is resolved. */
-  const contradicted=(opId:string)=>store.tx(()=>{set(opId,{fenced:1});ambiguous(opId);});
+  const contradicted=(opId:string)=>store.tx(()=>{if(!load(opId).fenced)set(opId,{fenced:1});ambiguous(opId);});
 
   function markSubmitted(opId:string):void {
     store.tx(()=>{if(load(opId).phase==='authorized'){set(opId,{phase:'submitted'});refreshDelivery(opId);}});
@@ -135,8 +137,8 @@ export function createReconciler({store,wallet,commerce,clock,finalityDepth,port
   }
 
   function fail(opId:string,code:ErrorCode,depth:bigint):void {
-    const settled=depth>=finalityDepth?1:0;
-    set(opId,{phase:'failed',open:0,fenced:0,settled,error:JSON.stringify(refuse(code,opId).toJSON()),...(settled?{signed_cbor:null}:{})});
+    if(load(opId).phase!=='failed')set(opId,{phase:'failed',open:0,fenced:0,error:JSON.stringify(refuse(code,opId).toJSON())});
+    if(depth>=finalityDepth)set(opId,{settled:1,signed_cbor:null});
     refreshDelivery(opId);
   }
 
@@ -155,7 +157,8 @@ export function createReconciler({store,wallet,commerce,clock,finalityDepth,port
       const reopen=()=>{if(wasConfirmed||row.phase==='failed')contradicted(opId);else ambiguous(opId);};
       const pending=()=>{
         if(wasConfirmed||row.phase==='failed'){contradicted(opId);return;}
-        set(opId,{phase:'pending',error:null});refreshDelivery(opId);
+        if(row.phase!=='pending')set(opId,{phase:'pending',error:null});
+        refreshDelivery(opId);
       };
       switch(observation.kind){
         case 'included':{

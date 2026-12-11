@@ -584,3 +584,150 @@ test('signer: a gateway signs through a separate signer process and survives its
   await assert.rejects(c.pay(2),code('PROVIDER_UNAVAILABLE'));
   assert.equal(c.world.read().sent.length,1);
 });
+
+const {startFixtureServer}=await import('./fixture-server.mjs');
+const {schemas,verifyReceipt}=await import('@warppact/v1');
+const {request:httpRequest}=await import('node:http');
+
+async function api(t) {
+  const fixture=await startFixtureServer(scratch(t));
+  t.after(()=>fixture.close());
+  const token=readFileSync(fixture.tokenFile,'utf8');
+  const root=`/v1/accounts/${fixture.accountId}`;
+  const call=(path,{method='GET',headers={},body,auth=true}={})=>new Promise((resolve,reject)=>{
+    const url=new URL(fixture.url);
+    const outgoing=httpRequest({host:url.hostname,port:url.port,path,method,
+      headers:{...(auth?{authorization:`Bearer ${token}`}:{}),...(body===undefined?{}:{'content-type':'application/json'}),...headers}},response=>{
+      let text='';response.on('data',chunk=>{text+=chunk;});
+      response.on('end',()=>resolve({status:response.statusCode,headers:response.headers,body:JSON.parse(text),text}));
+    });
+    outgoing.on('error',reject);
+    outgoing.end(body===undefined?undefined:typeof body==='string'?body:JSON.stringify(body));
+  });
+  const pay=(n,intent=direct,headers={})=>call(`${root}/operations`,{method:'POST',body:intent,headers:{'idempotency-key':key(n),...headers}});
+  return {fixture,call,pay,root,token};
+}
+
+test('http: agent routes return V1 shapes with 202 for a new operation and 200 for a replay',async t=>{
+  const {call,pay,root}=await api(t);
+  schemas.health.parse((await call('/health',{auth:false})).body);
+  schemas.account.parse((await call(root)).body);
+  schemas.account.parse((await call(`/v1/accounts/${encodeURIComponent(accountId)}`)).body);
+  schemas.permissions.parse((await call(`${root}/permissions`)).body);
+  schemas.preview.parse((await call(`${root}/previews`,{method:'POST',body:direct})).body);
+  const first=await pay(1,purchase);
+  assert.equal(first.status,202);
+  const operation=schemas.operation.parse(first.body);
+  assert.equal(first.headers['cache-control'],'no-store');
+  assert.equal((await pay(1,purchase)).status,200);
+  const conflict=await pay(1,direct);
+  assert.deepEqual([conflict.status,schemas.error.parse(conflict.body).code],[409,'IDEMPOTENCY_CONFLICT']);
+  let status;
+  for(let i=0;i<40&&status!=='confirmed';i++){
+    status=schemas.operation.parse((await call(`${root}/operations/${operation.opId}`)).body).phase;
+    if(status!=='confirmed')await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  assert.equal(status,'confirmed');
+  const proof=await verifyReceipt((await call(`${root}/operations/${operation.opId}/receipt`)).body);
+  assert.equal(proof.delivery,'delivered');
+  const denied=await pay(2,{...direct,amount:'6000000'});
+  assert.deepEqual([denied.status,denied.body.code,typeof denied.body.opId],[403,'POLICY_DENIED','string']);
+});
+
+test('http: authentication, scope, origin, host and body limits are enforced before any work',async t=>{
+  const {call,pay,root,token}=await api(t);
+  const expect=async(promise,status,expected)=>{
+    const result=await promise;
+    assert.deepEqual([result.status,schemas.error.parse(result.body).code],[status,expected],result.text);
+    assert.equal(result.text.includes(token),false);
+  };
+  await expect(call(root,{auth:false}),401,'UNAUTHENTICATED');
+  await expect(call(root,{headers:{authorization:'Bearer wp1.0000000000000000.'+'A'.repeat(43)}}),401,'UNAUTHENTICATED');
+  await expect(call(`/v1/accounts/${otherAccount}`),403,'SCOPE_DENIED');
+  await expect(call(root,{headers:{origin:'http://evil.example'}}),403,'SCOPE_DENIED');
+  await expect(call(root,{headers:{host:'rebound.example'}}),403,'SCOPE_DENIED');
+  await expect(call(`${root}/operations/not-a-uuid`),404,'NOT_FOUND');
+  await expect(call(`${root}/operations/${key(77)}`),404,'NOT_FOUND');
+  await expect(call(`${root}/sign`,{method:'POST',body:{}}),404,'NOT_FOUND');
+  await expect(call(`${root}/operations`,{method:'POST',body:direct}),400,'INVALID_INPUT');
+  await expect(pay(3,'{"kind":"direct","kind":"direct"}'),400,'INVALID_INPUT');
+  await expect(pay(3,{...direct,accountId}),400,'INVALID_INPUT');
+  await expect(pay(3,{...direct,amount:3000000}),400,'INVALID_INPUT');
+  await expect(pay(3,' '.repeat(5000)),400,'INVALID_INPUT');
+  await expect(pay(3,direct,{'content-type':'text/plain'}),400,'INVALID_INPUT');
+  assert.equal((await pay(4)).status,202);
+});
+
+test('owner activity: one-time pairing, strict cookie, own account only, no agent token',async t=>{
+  const {fixture,call,pay,root}=await api(t);
+  await pay(1);
+  const exchange=(code,origin=fixture.origin)=>call('/owner/v1/session',{method:'POST',auth:false,body:{code},headers:origin?{origin}:{}});
+  assert.equal((await exchange(fixture.pairingCode,null)).status,403);
+  assert.equal((await exchange(fixture.pairingCode,'http://127.0.0.1:1')).status,403);
+  assert.equal((await exchange('WRONGWRONGWR')).status,401);
+  const paired=await exchange(fixture.pairingCode.toLowerCase());
+  assert.equal(paired.status,200);
+  const [cookie]=paired.headers['set-cookie'];
+  assert.match(cookie,/HttpOnly; SameSite=Strict; Path=\/owner; Max-Age=900$/);
+  assert.equal((await exchange(fixture.pairingCode)).status,401);
+  const session={auth:false,headers:{cookie:cookie.split(';')[0]}};
+  const accounts=(await call('/owner/v1/accounts',session)).body;
+  assert.deepEqual(accounts.map(a=>schemas.descriptor.parse(a).accountId),[accountId]);
+  const page=schemas.activity.parse((await call(`/owner/v1/activity/${accountId}`,session)).body);
+  assert.equal(page.items.length,1);
+  assert.equal((await call(`/owner/v1/activity/${otherAccount}`,session)).status,403);
+  assert.equal((await call(`/owner/v1/activity/${accountId}?cursor=x`,session)).status,400);
+  assert.equal((await call('/owner/v1/accounts',{auth:false})).status,401);
+  assert.equal((await call('/owner/v1/accounts')).status,401);
+  assert.equal((await call(root,{auth:false,headers:session.headers})).status,401);
+});
+
+test('owner activity: pagination, code and session expiry, and pairing back-off',async t=>{
+  let time=fixtureClock;
+  const store=openStore(join(scratch(t),'gateway.sqlite'));
+  t.after(()=>store.close());
+  const gateway=createGateway({store,wallet:fx.createWallet(fx.createWorld()),commerce:null,network:'preprod',clock:()=>time});
+  const {createOwnerActivity}=await import('../../off-chain/gateway/dist/owner-activity.js');
+  const owner=createOwnerActivity({store,pepper:randomBytes(32),network:'preprod',clock:()=>time,activity:gateway.activity});
+  const descriptor={accountId,ownerKeyHash:'11'.repeat(28),seedRef:'44'.repeat(32)+'#0',scriptHash:'55'.repeat(28),
+    blueprintHash:'bb'.repeat(32),creationTxId:'dd'.repeat(32),genesisHash:'ee'.repeat(32)};
+  owner.registerAccount(descriptor);
+  owner.registerAccount({...descriptor});
+  assert.throws(()=>owner.registerAccount({...descriptor,creationTxId:'ff'.repeat(32)}),/different descriptor/);
+  assert.throws(()=>owner.createPairingCode(otherAccount),code('NOT_FOUND'));
+  for(let n=0;n<51;n++)await assert.rejects(gateway.request(agent,accountId,{...direct,amount:'6000000'},key(n)));
+  const first=gateway.activity(accountId,null);
+  const second=gateway.activity(accountId,first.nextCursor);
+  assert.deepEqual([first.items.length,second.items.length,second.nextCursor],[50,1,null]);
+  assert.equal(second.items[0].intentKey,key(0));
+
+  const stale=owner.createPairingCode(accountId);
+  time+=600000n;
+  assert.throws(()=>owner.exchange(stale),code('UNAUTHENTICATED'));
+  const {session}=owner.exchange(owner.createPairingCode(accountId));
+  owner.session(`other=1; wp_owner=${session}`);
+  time+=900000n;
+  assert.throws(()=>owner.session(`wp_owner=${session}`),code('UNAUTHENTICATED'));
+  for(let i=0;i<10;i++)assert.throws(()=>owner.exchange('AAAAAAAAAAAA'),code('UNAUTHENTICATED'));
+  assert.throws(()=>owner.exchange(owner.createPairingCode(accountId)),code('BUSY'));
+});
+
+test('operator commands: tokens reach only a private file and live serving fails closed',t=>{
+  const dir=scratch(t),env={...process.env,WP_DB:join(dir,'gateway.sqlite'),WP_NETWORK:'preprod'};
+  const cli=(...args)=>spawnSync(process.execPath,['off-chain/gateway/dist/main.js',...args],{encoding:'utf8',env});
+  const ok=(...args)=>{const run=cli(...args);assert.equal(run.status,0,run.stderr);return run.stdout;};
+  ok('add-principal','agent-1',accountId,'read,pay');
+  const tokenFile=join(dir,'agent.token');
+  const output=ok('issue-token','agent-1',tokenFile);
+  const token=readFileSync(tokenFile,'utf8');
+  assert.equal(statSync(tokenFile).mode&0o777,0o600);
+  assert.match(token,/^wp1\./);
+  assert.equal(output.includes(token),false);
+  assert.notEqual(cli('issue-token','agent-1',tokenFile).status,0);
+  ok('revoke-token',output.trim().split(' ').at(-1));
+  for(const command of ['serve','signer']){
+    const run=cli(command);
+    assert.equal(run.status,1);
+    assert.match(run.stderr,/PROVIDER_UNAVAILABLE/);
+  }
+});
