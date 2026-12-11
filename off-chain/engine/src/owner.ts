@@ -114,17 +114,24 @@ export function createEngineRuntime(options:RuntimeOptions) {
     if(paymentKey(request.changeAddress)!==options.ownerKeyHash || action.kind==='Create'&&action.ownerKeyHash!==options.ownerKeyHash)fail('SCOPE_DENIED','Owner wallet does not match this service');
     const descriptor=request.descriptor;
     if(descriptor && !equal(descriptors.get(descriptor.accountId),descriptor))fail('SCOPE_DENIED','Descriptor is outside owner scope');
-    let supplied:Utxo[];
-    try{supplied=[...request.walletUtxos,...request.collateralUtxos].map(hex=>toUtxo(hex));}catch{return fail('INVALID_INPUT','Malformed wallet input CBOR');}
-    if(request.collateralUtxos.length!==1 || request.walletUtxos.length===0)fail('COST_LIMIT','Select one separate collateral input and external fee inputs');
-    const canonical=await resolve(supplied.map(ref));
+    // CIP-30 getUtxos returns the whole wallet. Select a bounded set of plain-ADA inputs under the
+    // owner payment key (always the Create seed), never the collateral; inputs are then re-read.
+    let wallet:Utxo[],collateral:Utxo;
+    if(request.collateralUtxos.length!==1 || request.walletUtxos.length===0 || request.walletUtxos.length>512)fail('COST_LIMIT','Select one separate collateral input and external fee inputs');
+    try{wallet=request.walletUtxos.map(hex=>toUtxo(hex));collateral=toUtxo(request.collateralUtxos[0]);}catch{return fail('INVALID_INPUT','Malformed wallet input CBOR');}
+    const seed=action.kind==='Create'?action.seedRef:null;
+    const plain=(u:Utxo)=>!u.datum && !u.script && Object.keys(u.value).every(unit=>unit==='lovelace') && paymentKey(u.address)===options.ownerKeyHash;
+    const candidates=[...new Map(wallet.filter(u=>ref(u)!==ref(collateral) && (plain(u) || ref(u)===seed)).map(u=>[ref(u),u])).values()]
+      .sort((a,b)=>ref(a)===seed?-1:ref(b)===seed?1:a.value.lovelace===b.value.lovelace?0:a.value.lovelace>b.value.lovelace?-1:1).slice(0,8);
+    if(candidates.length===0 || seed!==null && ref(candidates[0])!==seed)fail(seed===null?'COST_LIMIT':'INVALID_INPUT',seed===null?'No plain ADA owner input is available for fees':'The Create seed must be a plain ADA owner input from this wallet');
+    const supplied=[...candidates,collateral],canonical=await resolve(supplied.map(ref));
     if(supplied.some(u=>!equal(u,canonical.find(c=>ref(c)===ref(u)))))fail('STALE_STATE','Wallet input differs from the chain');
     const account=descriptor?await discover(descriptor):null;
     const instance=descriptor?await options.scripts.verify(descriptor):await options.scripts.derive(options.ownerKeyHash,(action as Extract<typeof action,{kind:'Create'}>).seedRef);
     if(instance.genesisHash!==options.provider.genesisHash || instance.network!==options.provider.network)fail('NETWORK_MISMATCH','Script source does not match provider genesis');
     const state=account?(await resolve([account.stateRef]))[0]:null,ctx=await context();
-    const args:UnsignedOptions={instance,environment:ctx.environment,account,state,action,feeInputs:canonical.filter(u=>request.walletUtxos.some((_,i)=>ref(supplied[i])===ref(u))),
-      collateralInput:canonical.find(u=>ref(u)===ref(supplied[supplied.length-1]))!,signerKeyHash:options.ownerKeyHash,changeAddress:request.changeAddress,
+    const args:UnsignedOptions={instance,environment:ctx.environment,account,state,action,feeInputs:canonical.filter(u=>candidates.some(c=>ref(c)===ref(u))),
+      collateralInput:canonical.find(u=>ref(u)===ref(collateral))!,signerKeyHash:options.ownerKeyHash,changeAddress:request.changeAddress,
       validity:validityWindow(ctx.era,ctx.point,options.clock(),null)};
     const result=await safe(()=>(options.construct??buildUnsigned)(args));remember(result,args,null);
     return schemas.ownerBuildResult.parse(result);

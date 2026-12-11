@@ -216,6 +216,8 @@ test('fresh owner runtime discovers descriptors without gateway state and refuse
   const built=await runtime.owner.build(request);assert.equal(built.summary.action,'Close');
   const changed=structuredClone(built.draft);changed.fee='1';await assert.rejects(runtime.owner.assemble(changed,'a0'),{code:'INVALID_INPUT'});
   await assert.rejects(runtime.descriptorForDraft(built.draft),{code:'SCOPE_DENIED'});
+  await assert.rejects(runtime.owner.build({...request,walletUtxos:request.collateralUtxos}),{code:'COST_LIMIT'});
+  await assert.rejects(runtime.owner.build({...request,descriptor:null,ownerAction:{kind:'Create',ownerKeyHash:f.ownerKeyHash,seedRef:'ee'.repeat(32)+'#0',principal:'1',reserve:'5000000'}}),{code:'INVALID_INPUT'});
   unspent=false;await assert.rejects(runtime.owner.build(request),{code:'STALE_STATE'});unspent=true;
   created=false;await assert.rejects(runtime.discover(imported),{code:'NOT_CONFIRMED'});
 });
@@ -279,7 +281,8 @@ test('offline_gateway_recovery: fresh standalone service discovers, builds Close
   chain.block(5);
   chain.addTx({hash:'66'.repeat(32),mint:1,inputs:[{ref:f.seedRef,address:ownerAddress,amount:ada('110000000')}],
     outputs:[{address:instance.address,amount:[...ada('105000000'),{unit:marker,quantity:'1'}],inline_datum:v.dataToCbor(v.datumData(f.initialDatum))}]});
-  chain.addTx({hash:'f0'.repeat(32),outputs:[{address:ownerAddress,amount:ada('200000000')},{address:ownerAddress,amount:ada('5000000')}]});
+  chain.addTx({hash:'f0'.repeat(32),outputs:[{address:ownerAddress,amount:ada('200000000')},{address:ownerAddress,amount:ada('5000000')},
+    {address:ownerAddress,amount:[...ada('2000000'),{unit:'77'.repeat(28)+'01',quantity:'9'}]}]});
   chain.block(6);chain.block(7);
   const clock=()=>BigInt(chain.profile.genesis.systemStartMs)+BigInt(chain.tip().slot)*1000n;
   const descriptor={accountId:'devnet:'+instance.scriptHash+'.5750',ownerKeyHash:owner,seedRef:f.seedRef,scriptHash:instance.scriptHash,
@@ -296,10 +299,12 @@ test('offline_gateway_recovery: fresh standalone service discovers, builds Close
     const account=await (await call('/owner/v1/accounts/'+encodeURIComponent(descriptor.accountId),undefined,cookie)).json();
     assert.deepEqual([account.confidence,account.principal,account.reserve,account.stateRef],['confirmed','100000000','5000000','66'.repeat(32)+'#0']);
     const asCbor=u=>c.toTxUnspentOutput(m.toMeshUtxo(u)).toCbor(),utxo=(i,q)=>({txHash:'f0'.repeat(32),outputIndex:i,address:ownerAddress,value:{lovelace:BigInt(q)}});
-    const request={descriptor,ownerAction:{kind:'Close'},walletUtxos:[asCbor(utxo(0,'200000000'))],changeAddress:ownerAddress,collateralUtxos:[asCbor(utxo(1,'5000000'))]};
+    const token={...utxo(2,'2000000'),value:{lovelace:2000000n,['77'.repeat(28)+'01']:9n}};
+    const request={descriptor,ownerAction:{kind:'Close'},walletUtxos:[asCbor(token),asCbor(utxo(1,'5000000')),asCbor(utxo(0,'200000000'))],changeAddress:ownerAddress,collateralUtxos:[asCbor(utxo(1,'5000000'))]};
     const response=await call('/owner/v1/build',request,cookie);assert.equal(response.status,200,await response.clone().text());
     const {draft,summary}=await response.json();
     assert.equal(summary.outputs[0].address,ownerAddress);assert.equal(summary.outputs[0].lovelace,'105000000');
+    assert.deepEqual(summary.inputs.sort(),['66'.repeat(32)+'#0','f0'.repeat(32)+'#0'],'token and collateral UTxOs are never fee inputs');
     const w=await import('../../off-chain/engine/dist/browser.bundle.js'),checked=w.verifyOwnerDraft(draft,summary,request);
     const witnesses=await key.witnessSet(draft.bodyCborHex),signed=await w.assemble(draft,witnesses);
     assert.equal(w.bodyHash(signed),checked.txId);
