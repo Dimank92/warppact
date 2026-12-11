@@ -752,6 +752,37 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "E04-T01",
+  "revision": "WP-PLAN-R2",
+  "owner": "E04",
+  "host": "H1",
+  "branch": "feat/e04-agent-gateway",
+  "requirements": [
+    "P0-06",
+    "P0-10"
+  ],
+  "baseSha": "5020f407277aae4405894ec10368f9dcf87ecbe9",
+  "headSha": "6a8c1972f0fd6823466074fd37ee5c27cf84d047",
+  "headTree": "59efa8ad41846b835711d90a43d52e5091e7f21c",
+  "prNumber": 22,
+  "state": "PASSED",
+  "mergedSha": "e8b1626118c76c44711fa0bd6fc20eee50229ac5",
+  "mergedTree": "59efa8ad41846b835711d90a43d52e5091e7f21c",
+  "mergedAtUTC": "2026-12-11T05:01:47Z",
+  "tests": "E04 exclusive H1 window granted by the technical lead (develop frozen at 5020f40); E04 script refused unless head and clean tree matched. npm ci, just build, CARDANO_INIT_REQUIRE_DEVNET=1 just test 04:52:59Z to 05:00:07Z PASSED (581 Aiken checks, foundation 15/15, inventory 200, imports 38, artifacts 30 manifest 8027dc7f…, smoke height 34, integration 10/10); strict log SHA-256 0c83669cc445e51cce342495fea446b4324efaa85f3a5155cba929668a796c1b (77,029 bytes); E04-T01 40/40, log 648139b12663e2a0dc1fc4adfcb0f886fc3065d9bf1f00df91283217d7e00733. Artifacts read and hashed by the lead; teardown verified 05:00:24Z. Merged tree equals tested tree (D11 reuse).",
+  "review": "Lead review: keyed token hashes with constant-time comparison and revocation; fixed principal grant; signer as separate process with one typed method, per-connection HMAC both ways, frame bound, timeout, account allowlist, per-account serialization, fail-closed without backend, private socket directory; HTTP body limit, strict JSON, Origin refusal for agent routes, one-time owner pairing with strict cookie; serve/signer fail closed until E04-T02. No manifest change; no engine/commerce import (DECISION-E04-GATEWAY-DEPS). No blocking findings.",
+  "findings": "Low: agent tokens have no expiry (revocation only). Info: socket chmod after listen is safe only because the directory is private. Info: until E04-T02 the signer checks account and input only; amount/merchant policy comes from the backend and validator.",
+  "g3": "NOT CLAIMED. Blocked on OS-user isolation verification: E04 fixes probe finding P1 (world-writable pid directory) in a progress-only change, lead re-reviews, and the human operator runs the probe as root on H1 with the dummy fixture key; required 12/12 PASS with platform, users/groups and script SHA-256.",
+  "consumers": [
+    "G3 (after isolation evidence)",
+    "E04-T02 (needs G2 and G3)"
+  ],
+  "nextAction": "E04 posts the P1 fix; operator runs the isolation probe."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
