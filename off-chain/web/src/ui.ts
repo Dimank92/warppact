@@ -1,0 +1,116 @@
+import {ContractError,HTTP_STATUS,MAX_QUANTITY,parseQuantity,type ErrorCode,type Quantity} from '@warppact/v1';
+
+type Child=Node|string|null|undefined|false;
+type Attrs=Record<string,string|boolean|undefined>;
+
+// Builds DOM nodes. Strings are appended as text nodes, never parsed as HTML.
+export function h<K extends keyof HTMLElementTagNameMap>(tag:K,attrs?:Attrs|null,...children:Child[]):HTMLElementTagNameMap[K] {
+ const node=document.createElement(tag);
+ for(const [key,value] of Object.entries(attrs??{})){
+  if(value===undefined||value===false)continue;
+  node.setAttribute(key,value===true?'':value);
+ }
+ for(const child of children)if(child!==null&&child!==undefined&&child!==false)node.append(child);
+ return node;
+}
+
+const LOVELACE_PER_ADA=1000000n;
+
+export function formatAda(lovelace:Quantity):string {
+ const n=parseQuantity(lovelace);
+ return `${n/LOVELACE_PER_ADA}.${(n%LOVELACE_PER_ADA).toString().padStart(6,'0')} ADA`;
+}
+
+// User input in ADA with at most six fractional digits; returns exact lovelace.
+export function parseAdaInput(text:string):Quantity {
+ const match=/^(0|[1-9][0-9]*)(?:\.([0-9]{1,6}))?$/.exec(text.trim());
+ if(!match)throw new ContractError('INVALID_INPUT','Enter an ADA amount with at most six decimal places');
+ const value=BigInt(match[1])*LOVELACE_PER_ADA+BigInt((match[2]??'').padEnd(6,'0'));
+ if(value>MAX_QUANTITY)throw new ContractError('INVALID_INPUT','Amount exceeds the V1 bound');
+ return value.toString();
+}
+
+export function amount(lovelace:Quantity):HTMLSpanElement {
+ return h('span',{class:'amount'},h('data',{value:lovelace},formatAda(lovelace)),' ',h('span',{class:'lovelace'},`${lovelace} lovelace`));
+}
+
+export function formatUtc(ms:Quantity):string {
+ const value=Number(parseQuantity(ms));
+ return new Date(value).toISOString().replace('T',' ').replace(/\.\d{3}Z$/,' UTC');
+}
+
+export function code(text:string):HTMLElement {return h('code',{class:'hash'},text);}
+
+export function field(label:string,value:Child,id?:string):DocumentFragment {
+ const fragment=document.createDocumentFragment();
+ fragment.append(h('dt',null,label),h('dd',id?{id}:null,value));
+ return fragment;
+}
+
+export function list(...entries:DocumentFragment[]):HTMLDListElement {
+ const dl=h('dl',{class:'fields'});
+ for(const entry of entries)dl.append(entry);
+ return dl;
+}
+
+export type Tone='info'|'warn'|'error'|'ok';
+export function notice(tone:Tone,title:string,body:string,...extra:Child[]):HTMLDivElement {
+ return h('div',{class:`notice ${tone}`,role:tone==='error'?'alert':undefined},h('p',{class:'notice-title'},title),h('p',null,body),...extra);
+}
+
+const MESSAGES:Partial<Record<ErrorCode,[string,string]>>={
+ PROVIDER_UNAVAILABLE:['Chain provider unavailable','No balance or policy is shown until a verified provider responds.'],
+ UNAUTHENTICATED:['Owner session not paired','Pair this browser with the local owner service using the code from the operator console.'],
+ SCOPE_DENIED:['Access denied','This owner session is not allowed to read that account.'],
+ NOT_FOUND:['Not found','The account or operation is not registered for this owner session.'],
+ NETWORK_MISMATCH:['Network mismatch','The wallet, provider and deployment manifest must all be on the same network.'],
+ NOT_CONFIRMED:['Not confirmed yet','The receipt is available after inclusion plus one newer block.'],
+ COMMERCE_UNAVAILABLE:['Merchant unavailable','The merchant service did not respond.'],
+ STALE_STATE:['State changed','The account changed on chain. Reload and review again.'],
+};
+
+export function errorCode(error:unknown):ErrorCode|null {
+ const value=(error as {code?:unknown})?.code;
+ return typeof value==='string'&&Object.hasOwn(HTTP_STATUS,value)?value as ErrorCode:null;
+}
+
+export function errorPanel(error:unknown,retry?:()=>void):HTMLDivElement {
+ const known=errorCode(error);
+ const [title,body]=(known&&MESSAGES[known])??['Request failed','The service returned an unexpected response. Nothing was changed.'];
+ const panel=notice('error',title,body,h('p',{class:'error-code'},`Code: ${known??'UNKNOWN'}`));
+ if(retry){const button=h('button',{type:'button',class:'secondary'},'Try again');button.addEventListener('click',retry);panel.append(button);}
+ return panel;
+}
+
+export type Input={wrap:HTMLDivElement;input:HTMLInputElement;fail(message:string|null):boolean};
+// Labelled input with a hint and an error line wired through aria-describedby.
+export function input(id:string,label:string,hint:string,attrs:Attrs={}):Input {
+ const control=h('input',{id,name:id,type:'text',autocomplete:'off',spellcheck:'false','aria-describedby':`${id}-hint`,...attrs});
+ const error=h('p',{id:`${id}-error`,class:'field-error'});
+ error.hidden=true;
+ const wrap=h('div',{class:'form-field'},h('label',{for:id},label),h('p',{id:`${id}-hint`,class:'hint'},hint),control,error);
+ return {wrap,input:control,fail(message){
+  error.hidden=!message;error.textContent=message??'';
+  if(message){control.setAttribute('aria-invalid','true');control.setAttribute('aria-describedby',`${id}-hint ${id}-error`);}
+  else{control.removeAttribute('aria-invalid');control.setAttribute('aria-describedby',`${id}-hint`);}
+  return !message;
+ }};
+}
+
+// Reads an ADA field into exact lovelace, or records the field error and returns null.
+export function adaValue(field:Input,check:(lovelace:bigint)=>string|null):Quantity|null {
+ let value:Quantity;
+ try{value=parseAdaInput(field.input.value);}catch(error){field.fail((error as Error).message);return null;}
+ return field.fail(check(BigInt(value)))?value:null;
+}
+
+export function loading(label:string):HTMLParagraphElement {
+ return h('p',{class:'loading','aria-busy':'true'},label);
+}
+
+export function announce(text:string):void {
+ const region=document.getElementById('wp-status');
+ if(!region)return;
+ region.textContent='';
+ setTimeout(()=>{region.textContent=text;},30);
+}
