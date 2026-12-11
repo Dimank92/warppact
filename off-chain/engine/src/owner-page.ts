@@ -31,7 +31,7 @@ export function ownerPage(network:Network,nonce:string):string {
 </div><p class="muted">The lifetime ceiling can only decrease. Funding and revocation preserve expenditure. Close returns the principal and recoverable reserve to the owner.</p><button class="primary" type="submit">Build transaction preview</button></fieldset></form>
 <section aria-labelledby="preview-heading"><h2 id="preview-heading">5. Review exact outputs and cost limits</h2><pre id="preview" tabindex="0">No transaction preview.</pre><button id="sign" class="primary" type="button" disabled>Approve in owner wallet and submit</button></section>
 <script type="module" nonce="${nonce}">
-import {assemble,bodyHash,verifyOwnerDraft,cip30ChangeAddress,addressKeyHash} from '/owner/browser.js';
+import {assemble,bodyHash,verifyOwnerDraft,cip30ChangeAddress,paymentKeyHash} from '/owner/browser.js';
 const el=id=>document.getElementById(id),value=id=>el(id).value.trim();
 let wallet=null,descriptors=[],preview=null,request=null,busy=false;
 const status=text=>{el('status').textContent=text;};
@@ -47,7 +47,7 @@ el('action').onchange=fields;el('fields').oninput=invalidate;el('account').oncha
 el('refresh').onclick=()=>run(async()=>{invalidate();if(!value('account'))throw new Error('Select an account');const account=await api('/owner/v1/accounts/'+encodeURIComponent(value('account')));el('account-state').textContent=JSON.stringify(account,null,2);status('Chain observation: '+account.confidence+'. Amounts are integer lovelace.');});
 el('discover').onclick=()=>run(async()=>{invalidate();const descriptor=JSON.parse(value('descriptor'));const account=await api('/owner/v1/descriptors',descriptor);await list();el('account').value=account.accountId;el('account-state').textContent=JSON.stringify(account,null,2);status('Descriptor checked against the configured chain: '+account.confidence+'.');});
 el('build').onsubmit=event=>{event.preventDefault();run(async()=>{invalidate();if(!wallet)throw new Error('Connect wallet');const kind=value('action'),descriptor=descriptors.find(d=>d.accountId===value('account'))||null,changeAddress=cip30ChangeAddress(await wallet.getChangeAddress());let ownerAction={kind};
-if(kind==='Create')ownerAction={kind,ownerKeyHash:addressKeyHash(changeAddress),seedRef:value('seed'),principal:value('principal'),reserve:value('reserve')};
+if(kind==='Create')ownerAction={kind,ownerKeyHash:paymentKeyHash(changeAddress),seedRef:value('seed'),principal:value('principal'),reserve:value('reserve')};
 if(kind==='Fund')ownerAction={kind,deltaPrincipal:value('deltaPrincipal'),deltaReserve:value('deltaReserve')};
 if(kind==='Withdraw')ownerAction={kind,amount:value('amount')};
 if(kind==='Set')ownerAction={kind,limit:value('limit'),delegate:value('delegate'),cap:value('cap'),merchant:value('merchant'),expiryMs:value('expiryMs')};
