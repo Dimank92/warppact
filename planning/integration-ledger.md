@@ -866,6 +866,28 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "REGISTRY-E05",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "requestedBy": "E05, PR #25 (head da50725)",
+  "approvedBy": "technical lead, 2026-12-11",
+  "state": "READY_FOR_REVIEW",
+  "change": "Registers 10 E05 paths (partition agrees; 257 entries, 0 mismatches): off-chain/sdk/src/{client,errors,stdio-server,tools}.ts, off-chain/sdk/examples/purchase.mjs, verification/E05/{E05-T01,E05-T02,E05-T03}.test.mjs, verification/E05/fixture-gateway.mjs, verification/E05/E05-T03-transcript.md. off-chain/sdk/package.json: dependency @modelcontextprotocol/sdk 1.26.0, devDependency @types/node 22.20.8 (both already locked). types [\"node\"] in off-chain/sdk/tsconfig.json is approved but is E05's own file; E05 implements it.",
+  "lockVerification": "Independent lead refresh (npm install --package-lock-only --ignore-scripts): 442 entries before and after; no version, resolved or integrity change. Changed: packages[\"off-chain/sdk\"] plus exactly 78 entries whose only change is removal of dev:true. All 78 are inside the @modelcontextprotocol/sdk runtime dependency closure (95 packages; the other 17 were already non-dev); none outside it. Cause: MCP SDK was previously only a root devDependency and is now a runtime dependency of @warppact/sdk, so npm reclassifies its closure as production. Manifest lock hash refreshed (manifest b11608d4…).",
+  "auditPaths": "Full audit unchanged (2 critical, 7 high, 9 moderate). Production-only audit before 0/2/5, after 0/3/6. Added to the production path: @modelcontextprotocol/sdk 1.26.0 high (GHSA-22jm-h49p-29qw experimental tasks; GHSA-46jr-4wx8-v453 and GHSA-f897-62hf-6gxq HTTP server request/body limits; GHSA-rvq5-wwqv-78pq bearer auth audience; GHSA-6prh-2h8m-c8cw HTTP client/OAuth redirects; GHSA-6qxp-vccf-f47h OAuth client) and @hono/node-server moderate (GHSA-rmxm-3fg6-px4f serveStatic; used by MCP HTTP transports). zod: the vulnerable copy is node_modules/@x402/core/node_modules/zod 3.25.76 (dev-only, E03 commerce path), not in the MCP closure; MCP resolves the root zod 4.6.7 (>= fixed 4.6.6). undici and @fastify/busboy highs are pre-existing and outside the MCP closure.",
+  "conditions": "Retain MCP SDK 1.26.0 under the foundation dependency freeze; no upgrade to 1.32.2 without a separate reviewed dependency decision. Stdio transport only; no MCP HTTP/streamable-HTTP or SSE transport; no OAuth client or server; no bearer-auth middleware; no experimental taskStore or task capabilities; one isolated MCP server/transport instance per client process; scoped gateway credentials only. Static assessment: none of the listed advisories is reachable under these conditions. Reachability must be verified (imports limited to stdio/server modules, no task capability, test asserting forbidden modules are not loaded) before E05-T02 acceptance, G6 and release. Any reachable high or critical vulnerability blocks the affected integration.",
+  "sequencing": "Lands after PR #24 merges and G3 is recorded PASSED; strict (D11) on the lead PR head required. Then E05 syncs once against the resulting develop and requests its exclusive H1 devnet window.",
+  "consumers": [
+    "E05-T01",
+    "E05-T02",
+    "E05-T03",
+    "G6"
+  ]
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
