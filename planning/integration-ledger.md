@@ -293,16 +293,19 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "registry-e06-e07": "PASSED (PR #15 merged as 83a9f5d051ffb36ec1f4396452da42eb0fd3f143)",
     "pr11": "PASSED: intentional merge confirmed; E06-T01 operator-accepted",
     "writers-allowlist": "PASSED (PR #17 merged as 0a2f54367fea08a6934b984f4b11c7e969448e3a)",
-    "e01-t02": "PASSED (PR #16 merged as 68e03e417ebff5275818eb1bdbf5efc38c1d90b7); develop freeze lifted; H1 devnet window released"
+    "e01-t02": "PASSED (PR #16 merged as 68e03e417ebff5275818eb1bdbf5efc38c1d90b7); develop freeze lifted; H1 devnet window released",
+    "e03-t01": "PASSED (PR #10 merged as 524c198dd90ac1be71460ae1e7b4d687bcb175ab)",
+    "dep-e02-2": "PASSED (PR #20 merged as e8d5385a5ca49a236a3dcbd95c712a28b1087bff)"
   },
   "pr6Review": "Lead review of PR #6 head 1d105373bccfbae69ddab431fcd3503084abf7e3 (strict PASSED on base b3fd69b, log SHA-256 ded0a77f7c7e8d22e0f843cd08c96de8e7f768fe7523d584d390833632ecfe85, operator-local): no correctness or security defect. Not accepted: the head lacks the current develop and the synced tree will differ, so D11 identical-tree reuse does not apply; one strict run on the synced head is required before merge. Low/nit carried to E01-T02: vacuous handler_rejects_bad_mint_redeemer case, testkit guard should also cover validators/account.ak. Spec note for E06/E02: the account script address must never be shown as a plain deposit address. G1 and live WarpPact transactions are NOT claimed.",
   "pr10Status": "Draft. Strict at 42e6763 FAILED at literal inventory (log SHA-256 4fce3c780c76a8662378bc36f7230d64e3f9eea25b53e821b4ab09bb9a871995); devnet phase NOT_RUN. Requires step 2, sync and a fresh strict run at step 4.",
   "queuedAfterPr6": [
-    "Lead ledger batch PR (this record)",
-    "E07 PR #14 (CI0): corrected candidate, sync, strict, live Actions; CI0 pending",
-    "E01-T03: waits for CI0",
-    "E03 PR #10: paused (usage limit)",
-    "E02-T02: paused (usage limit)"
+    "Lead PR: REGISTRY-E04 + ledger (strict required: package.json/lock)",
+    "E06 PR #19: sync, Sync checks, strict",
+    "E07 PR #14 (CI0): R1-R3 fixes, final strict, bootstrap",
+    "E04 PR #22: E04-T01 G3 strict window",
+    "E02 PR #21: E02-T02 after compiler decision",
+    "E01-T03: waits for CI0"
   ],
   "revisedOrder": "Lead-approved after step 3: PR #13 (DEP-E02) strict and merge before E03 PR #10; PR #11 remains queued for separate latest-base revalidation."
 }
@@ -556,6 +559,152 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "decision": "Lead decision 2026-12-10, as recorded by E01 in planning/progress/E01.md and confirmed in this ledger: keep the merged validator behaviour (merchant output constrained by exact address, exactly a lovelace, single occurrence, no reference script; datum unconstrained) until a reviewed E03 x402 compatibility decision. If that decision requires NoDatum or a specific datum, it is a lead-approved protocol change to 04, the validator, its tests and the G1 vectors.",
   "deadline": "Before E01-T03 freezes the G1 vectors.",
   "owner_next": "E03 compatibility decision (paused) -> lead"
+}
+```
+
+```json
+{
+  "id": "LEDGER-BATCH-PR18",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "branch": "foundation/f0",
+  "baseSha": "68e03e417ebff5275818eb1bdbf5efc38c1d90b7",
+  "headSha": "bf88bcf5a866be24b9dd0dfb548be7f811bd5fdf",
+  "headTree": "f66259e4e4adf5eda77aa6956d21f0d688a54259",
+  "prNumber": 18,
+  "state": "PASSED",
+  "mergedSha": "b81284b22f208b0d32a7312824db1480759a46d0",
+  "mergedTree": "f66259e4e4adf5eda77aa6956d21f0d688a54259",
+  "mergedAtUTC": "2026-12-10T19:56:20Z",
+  "mergeEvidence": "Merged by integral-830 on technical lead authorization through the SETUP section 4 queue; parents 68e03e4 and the head; merged tree equals the head tree. Docs tier; no strict trigger path.",
+  "standingInstructions": "CI0 pending until E07's corrected implementation passes acceptance. E01 may prepare the carried 28-byte credential-length correction with regressions, but must not publish G1 before CI0 passes. OQ-E01-1 stays open pending the reviewed E03 compatibility decision. E02 and E03 worktrees preserved until their usage limits reset. H1 devnet available for the next authorized acceptance window."
+}
+```
+
+```json
+{
+  "id": "E06-SUPPLEMENTAL-STRICT-83a9f5d",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "host": "H1",
+  "state": "PASSED",
+  "purpose": "Supplements E06-T01 acceptance and closes the failed historical E06 Sync strict on develop 83a9f5d (two WSL2 infrastructure failures on H3, planning/progress/E06.md at Dimank92/warppact 9432d04).",
+  "testedSha": "83a9f5d051ffb36ec1f4396452da42eb0fd3f143",
+  "testedTree": "8ac8255e53f87ffa8e715db876fb387df9c4aa12",
+  "tests": "Clean isolated detached checkout (removed afterwards; no executor worktree touched). Node 22.22.0, npm 10.9.4, Aiken 1.1.24+bacbeb3, just 1.46.0, Yaci 0.12.0. Preflight: no devnet process; 10000/8080/3001/8090 free. npm ci exit 0; artifacts 30 (manifest 77011d6b…). just build then CARDANO_INIT_REQUIRE_DEVNET=1 just test 2026-12-10T20:04:56Z to 20:12:04Z PASSED exit 0: Aiken 62 checks 0 errors, foundation 15/15, inventory 174, imports 26, unit 9 + 1 devnet-deferred, smoke height 36 with 7 validators, integration 10/10 including GiftCard + Settings (376 s). Log SHA-256 963b34c4814bedd8ab630b5aa3a9de363d3b294ce7a5aec22aeeecd01b66e2bc (29,514 bytes, operator-local). Teardown verified.",
+  "limitations": "Exact-tree evidence for 83a9f5d only; not reusable for the E06 fork head f3edb27 (tree a45ade96…) or any other tree. Does not change E06-T01's recorded acceptance basis. H3 WSL2 failures are infrastructure (memory, Yaci Store lag)."
+}
+```
+
+```json
+{
+  "id": "DEP-E02-2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "requestedBy": "E02 (PR #12 comments 2026-12-10T19:18:19Z and 19:21:35Z)",
+  "approvedBy": "technical lead, 2026-12-11",
+  "change": "off-chain/engine/package.json: add dependencies @harmoniclabs/cbor 1.6.0 and blakejs 1.2.1 (both already locked at those versions, Apache-2.0 and MIT); build script becomes `tsc -p . && esbuild src/browser.ts --bundle --platform=browser --format=esm --outfile=dist/browser.bundle.js` using the root-pinned esbuild 0.27.3. package-lock.json: only packages[\"off-chain/engine\"] changed (442 entries before and after; no other version or integrity change), f61b5283… -> 504b7d156d5ecbe7fc4f3aeed070a1bd34dc3366b26aed0b4206547a78c645fd. shared/v1/manifest-v1.json 77011d6b… -> 0febcededbc0ed60801f8cfb122b7ebae88306bd1c74ce3acc17b109304ffca9 (lock hash only; aiken.lock unchanged). No export, interface or shared/v1 source change; dist stays ignored. Also registers verification/E06/E06-T02.test.mjs as E06 (PR #19 path; policy partition E06).",
+  "checks": "npm ci exit 0; artifacts 30; imports 26; inventory 177; V1 11/11; engine build exit 0; E02-T01 11/11; npm audit unchanged at 2 critical, 7 high, 9 moderate, no advisory for either new package; browser bundle 18 KB, no import/require/node: references, Node load exports addressBytes, addressKeyHash, dataToCbor, datumData, enterpriseAddress, schemas. Strict on the exact head 2026-12-11T04:19:52Z to 04:27:07Z PASSED exit 0 (581 Aiken checks, foundation 15/15, inventory 186, imports 29, artifacts 30, smoke height 35, integration 10/10); log SHA-256 d182e629982f8d79031202ba8107734ed4d9d06fa40cbfff4953b9c42ceea012 (77,540 bytes). Ordered rerun: just build exit 0, V1+E02-T01+E03-T01 36/36 (log 5797e0c0…), bundle 17,518 bytes with 0 import/require/node:/Mesh references. Merged tree equals tested tree (D11 reuse).",
+  "conditions": "All DEP-E02 audit conditions remain. Additionally: the browser bundle must stay free of Mesh core/provider and Node built-ins; E02-T02 adds a bundle check that fails on any node: or Mesh reference and a browser runtime check of witness assembly. Signature verification uses WebCrypto Ed25519 and fails closed. No local CBOR or crypto primitives.",
+  "state": "PASSED",
+  "consumers": [
+    "E02-T02"
+  ],
+  "baseSha": "524c198dd90ac1be71460ae1e7b4d687bcb175ab",
+  "headSha": "119894881f5126eb3cf3b56981c218a55428261c",
+  "headTree": "8f7f4e13bd3647415d63e947e4fc5cfa42628817",
+  "prNumber": 20,
+  "mergedSha": "e8d5385a5ca49a236a3dcbd95c712a28b1087bff",
+  "mergedTree": "8f7f4e13bd3647415d63e947e4fc5cfa42628817",
+  "mergedAtUTC": "2026-12-11T04:28:59Z",
+  "nextAction": "E02-T02 may use the declared packages; bundle and audit conditions apply."
+}
+```
+
+```json
+{
+  "id": "E03-T01",
+  "revision": "WP-PLAN-R2",
+  "owner": "E03",
+  "host": "H1",
+  "branch": "feat/e03-x402-commerce",
+  "baseSha": "b81284b22f208b0d32a7312824db1480759a46d0",
+  "headSha": "637d9f8e13ff6c69d6837bad2125c1b883aa9d5f",
+  "headTree": "8db4cf5a216d8727f79ab16fda1fcd57905e3cf6",
+  "prNumber": 10,
+  "state": "PASSED",
+  "mergedSha": "524c198dd90ac1be71460ae1e7b4d687bcb175ab",
+  "mergedTree": "8db4cf5a216d8727f79ab16fda1fcd57905e3cf6",
+  "mergedAtUTC": "2026-12-11T04:18:51Z",
+  "tests": "E03 D11 Strict on the exact head, clean E03 worktree, H1 toolchain Node 22.22.0/npm 10.9.4/Aiken 1.1.24/just 1.46.0/Yaci 0.12.0: just build then CARDANO_INIT_REQUIRE_DEVNET=1 just test 2026-12-11T04:09:21Z to 04:16:33Z PASSED (Aiken 581 checks 0 errors, foundation 15/15, inventory 186, imports 29, artifacts 30 manifest 77011d6b…, unit 9+1 deferred, smoke height 34 with 7 validators, integration 10/10). Strict log SHA-256 e9abb5fbbdd8e733b0ee6269c05ec09bfbe635f8ab11b6dbb0563d0064d4d3ec (76,411 bytes), build log e2271edd…, task log 2a450a98… (E03-T01 14/14), verified by the lead on the operator-local files. Earlier passing run on 16d273b (tree ac4bd2d6…) not reused: different tree. Ownership 13 E03 paths (re-run by lead). Teardown verified 04:16:48Z.",
+  "review": "Lead review: closed x402 v2 exact/cardano:preprod/lovelace profile with header size, canonical base64, duplicate-key-safe parsing and fixed price/payTo; frozen 120 s quotes; payload wraps the wallet's signed attempt without constructing, signing or submitting; startLive fails closed. No blocking findings.",
+  "findings": "Low: commerce relies on hoisted @x402/* and @types/node not declared in its package.json (lead dependency request in T02). Low: empty getAddress adapter.",
+  "process": "E03 started the native devnet twice without an explicit lead window; acknowledged by the technical lead. Explicit coordinated window authorization is required before any future native devnet start.",
+  "limitations": "No x402 payment, Preprod operation, facilitator call or script-payer evidence. G4 not claimed.",
+  "consumers": [
+    "E03-T02"
+  ],
+  "nextAction": "E03-T02 released."
+}
+```
+
+```json
+{
+  "id": "E02-T02-COMPILER",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "READY_FOR_REVIEW",
+  "raisedBy": "E02, PR #21 body (head b4fe947)",
+  "finding": "Lead reproduction on b4fe947 in a clean detached checkout (npm ci, V1 built, `tsc -p off-chain/engine --noEmit`): 16 errors, all inside node_modules/@cardano-sdk/{core,crypto,util} declaration files (missing lodash/pouchdb/CML types, type-fest incompatibility); 0 errors in E02 source. With --skipLibCheck: 0 errors (esModuleInterop not needed).",
+  "proposal": "Scaffold-equivalent library-check exception: E02 adds \"skipLibCheck\": true to its own off-chain/engine/tsconfig.json (E02-owned), matching the cardano-init scaffold off-chain/tsconfig.json. Third-party .d.ts files only; E02 sources stay under the lead base config strict mode. tsconfig.base.json unchanged; no @types/* additions or type-fest overrides, which would be unapproved dependency changes. Pending technical lead approval.",
+  "consumers": [
+    "E02-T02"
+  ]
+}
+```
+
+```json
+{
+  "id": "REGISTRY-E04",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "READY_FOR_REVIEW",
+  "requestedBy": "E04, PR #22 body",
+  "change": "Registers 16 E04 paths (partition agrees): off-chain/gateway/migrations/001-initial.sql; off-chain/gateway/src/{auth,main,operations,owner-activity,reconcile,server,signer-ipc,signer-worker,store}.ts; verification/E04/{E04-T01,E04-T02,E04-T03}.test.mjs; verification/E04/{crash-harness,fixture-server,fixtures}.mjs. off-chain/gateway/package.json gains devDependency @types/node 22.20.8 (already locked); lock changes only packages[\"off-chain/gateway\"] (442 entries before and after); manifest lock hash refreshed. node:sqlite (D06 SQLite) is built into the pinned Node 22.22.0 without a flag (stability: experimental, prints a warning); no new third-party package.",
+  "deferred": "@warppact/engine 0.1.0 (E04-T02) and @warppact/commerce 0.1.0 (E04-T03) are allowed by the plan 07 import direction but put the DEP-E02 Mesh audit findings on the gateway runtime path. Declare them in the E04-T02 and E04-T03 dependency batches after explicit technical lead approval of that audit exposure; not needed for E04-T01.",
+  "coordination": "E04 syncs develop after this PR merges, before PR #14 (CI0) lands; E04-T01 G3 strict needs an explicit lead window; target H24 2026-12-11T12:00Z (17:30 IST).",
+  "consumers": [
+    "E04-T01",
+    "E04-T02",
+    "E04-T03"
+  ]
+}
+```
+
+```json
+{
+  "id": "E06-T02-REVIEW",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "prNumber": 19,
+  "headSha": "09ec86f83880124d1f8408db4f945244215a50f6",
+  "review": "Lead code review of owner.ts/policy.ts: build, review, signTx(partial=true), owner-service assemble, wallet submit; re-read before build and before signing, STALE_STATE on change; submitted state never shown as effective; Set validation follows 04 (budget only decreases, never below spent, 0<cap<=budget, delegate != owner, merchant key != owner/delegate); Close payout principal+reserve to the owner enterprise address; no key storage. No blocking findings.",
+  "findings": "Low: web hand-rolls bech32 encoding (testnetAddressFromHex) and CBOR UTxO parsing (outRefFromUtxoHex); prefer browser-safe V1/engine helpers when available. Low: merchant field should require an enterprise key address explicitly (validator refuses a stake part). Low: getUtxos is read twice (seed choice, then build inputs); rely on the owner service to reject a seed not among the inputs.",
+  "nextAction": "E06 syncs develop (registry now includes verification/E06/E06-T02.test.mjs; npm ci required). Incoming PR #10/#20 changes touch strict trigger paths, so the synced head needs Sync checks, its browser suites (H3 operator evidence acceptable) and one strict run (H1 lead window recommended given the H3 WSL2 failures)."
+}
+```
+
+```json
+{
+  "id": "CI0-REVIEW-R2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "prNumber": 14,
+  "headSha": "08c9567c88d298dc4631e346e61351c267f5c7ca",
+  "status": "Round 2 posted 2026-12-11T04:12:58Z. Resolved: C2, C4, C5 (pins verified against tags), C6; C3 partial. Open: R1 High (head npm ci before trusted checks in the same job), R2 Medium (PR author id unchecked), R3 Medium (BOOTSTRAP_UNTRUSTED fallback can pass), R4 Low (persist-credentials). No Actions runs exist in the repository; org Actions policy unreadable with the lead token (technical lead to check as org admin). Bootstrap: fix R1-R3, local strict on latest develop, SETUP section 4 local-verified merge, trusted push run on develop, positive and negative canary PRs, ruleset requiring ci-required; CI0 PASSED only after those are verified.",
+  "nextAction": "E07 corrected candidate."
 }
 ```
 
