@@ -96,3 +96,47 @@ test('store: delivery history cannot be rewritten',t=>{
     assert.throws(()=>store.run(sql),/immutable/);
   store.close();
 });
+
+const {createAuth,authorize,loadSecret}=await import('../../off-chain/gateway/dist/auth.js');
+const {accountId,fixtureClock}=await import('@warppact/v1/testing');
+const otherAccount='preprod:'+'ab'.repeat(28)+'.5750';
+const code=expected=>error=>error?.code===expected;
+
+test('auth: hashed tokens, rotation on a stable principal, revocation and scopes',t=>{
+  const dir=scratch(t),store=openStore(join(dir,'gateway.sqlite'));
+  const auth=createAuth(store,loadSecret(join(dir,'auth.key'),{create:true}),()=>fixtureClock);
+  auth.registerPrincipal('agent-1',accountId,['pay','read']);
+  assert.throws(()=>auth.registerPrincipal('agent-1',otherAccount,['read']),/different grant/);
+  assert.throws(()=>auth.registerPrincipal('agent-2',accountId,['admin']),/Scopes/);
+  const first=auth.issueToken('agent-1'),second=auth.issueToken('agent-1');
+  const principal=auth.authenticate(`Bearer ${first.token}`);
+  assert.deepEqual(principal,{principalId:'agent-1',accountId,scopes:['read','pay']});
+  assert.deepEqual(auth.authenticate(`Bearer ${second.token}`),principal);
+  assert.equal(JSON.stringify(store.all('SELECT * FROM tokens')).includes(first.token.split('.')[2]),false);
+
+  authorize(principal,accountId,'pay');
+  assert.throws(()=>authorize(principal,accountId,'preview'),code('SCOPE_DENIED'));
+  assert.throws(()=>authorize(principal,otherAccount,'read'),code('SCOPE_DENIED'));
+
+  assert.equal(auth.revokeToken(first.tokenId),true);
+  assert.equal(auth.revokeToken(first.tokenId),false);
+  const forged=second.token.slice(0,-1)+(second.token.endsWith('A')?'B':'A');
+  for(const header of [`Bearer ${first.token}`,`Bearer ${forged}`,second.token,'Bearer x',undefined,['a']])
+    assert.throws(()=>auth.authenticate(header),code('UNAUTHENTICATED'));
+  auth.authenticate(`Bearer ${second.token}`);
+  store.close();
+});
+
+test('auth: secret files must be private and well formed',t=>{
+  const path=join(scratch(t),'auth.key');
+  const created=loadSecret(path,{create:true});
+  assert.equal(statSync(path).mode&0o777,0o600);
+  assert.deepEqual(loadSecret(path,{create:true}),created);
+  chmodSync(path,0o640);
+  assert.throws(()=>loadSecret(path),/too open/);
+  loadSecret(path,{allowGroupRead:true});
+  chmodSync(path,0o604);
+  assert.throws(()=>loadSecret(path,{allowGroupRead:true}),/too open/);
+  chmodSync(path,0o600);writeFileSync(path,'short');
+  assert.throws(()=>loadSecret(path),/invalid format/);
+});
